@@ -1,0 +1,68 @@
+{
+  "contexts": [
+    "person_close",
+    "person_far",
+    "person_offcenter",
+    "idle_alone"
+  ],
+  "actions": [
+    "wave_friendly",
+    "happy_chirp_nod",
+    "step_closer",
+    "curious_head_tilt"
+  ],
+  "q_table": [
+    [
+      0.7264,
+      0.3438,
+      0.3,
+      -0.05
+    ],
+    [
+      -0.05,
+      -0.05,
+      0.884,
+      -0.05
+    ],
+    [
+      0.3438,
+      -0.05,
+      0.3438,
+      0.768
+    ],
+    [
+      0.1469,
+      0.8764,
+      -0.05,
+      -0.05
+    ]
+  ],
+  "counts": [
+    [
+      30,
+      5,
+      3,
+      2
+    ],
+    [
+      3,
+      3,
+      27,
+      3
+    ],
+    [
+      5,
+      2,
+      5,
+      32
+    ],
+    [
+      5,
+      29,
+      3,
+      3
+    ]
+  ],
+  "total_pats": 107,
+  "total_episodes": 160
+}

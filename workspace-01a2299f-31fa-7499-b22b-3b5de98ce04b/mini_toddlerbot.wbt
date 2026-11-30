@@ -1,0 +1,646 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "webots://projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "webots://projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "webots://projects/objects/floors/protos/RectangleArena.proto"
+
+WorldInfo {
+  info [
+    "10-DOF Mini-ToddlerBot Biped Robot Simulation (Webots R2025a)"
+    "Serial 3-DOF legs, 2-DOF arms, 2-DOF pan/tilt head with ESP32-CAM, MPU6050 IMU, Gyro, and Head TouchSensor."
+  ]
+  title "Mini-ToddlerBot 10-DOF Biped"
+  basicTimeStep 8
+  FPS 60
+  CFM 0.0001
+  ERP 0.2
+  defaultDamping Damping {
+    linear 0.05
+    angular 0.05
+  }
+  contactProperties [
+    ContactProperties {
+      material1 "rubber_foot"
+      material2 "default"
+      coulombFriction [
+        1.6
+      ]
+      bounce 0
+      bounceVelocity 0.01
+      softERP 0.3
+      softCFM 0.0005
+    }
+  ]
+}
+Viewpoint {
+  orientation -0.115349 0.047779 0.992175 2.361734
+  position 0.45 -0.45 0.30
+  near 0.02
+  follow "mini_toddlerbot"
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+DirectionalLight {
+  ambientIntensity 0.3
+  color 1 0.98 0.95
+  direction -0.5 0.35 -1
+  intensity 1.2
+  castShadows TRUE
+}
+RectangleArena {
+  floorSize 3 3
+  floorTileSize 0.5 0.5
+  wallHeight 0.15
+}
+DEF TARGET_BALL Solid {
+  translation 0.4 0 0.15
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.95 0.08 0.08
+        roughness 0.25
+        metalness 0
+        emissiveColor 0.25 0.02 0.02
+      }
+      geometry Sphere {
+        radius 0.04
+        subdivision 3
+      }
+    }
+  ]
+  name "target_red_ball"
+  boundingObject Sphere {
+    radius 0.04
+  }
+  recognitionColors [
+    1 0 0
+  ]
+}
+DEF MINI_TODDLERBOT Robot {
+  translation 0 0 0.165
+  children [
+    # ==================== TORSO VISUAL GEOMETRY ====================
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.92 0.94 0.97
+        roughness 0.35
+        metalness 0
+      }
+      geometry Box {
+        size 0.065 0.090 0.095
+      }
+    }
+    Pose {
+      translation 0.033 0 0.012
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.12 0.56 0.95
+            roughness 0.3
+            metalness 0
+            emissiveColor 0.04 0.18 0.35
+          }
+          geometry Box {
+            size 0.002 0.048 0.014
+          }
+        }
+      ]
+    }
+    # ==================== TORSO IMU & GYRO ====================
+    InertialUnit {
+      name "mpu6050"
+    }
+    Gyro {
+      name "gyro"
+    }
+    # ==================== LEFT LEG (3-DOF SERIAL CHAIN) ====================
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 1 0 0
+        anchor 0 0.026 -0.052
+        minStop -0.50
+        maxStop 0.50
+        dampingConstant 0.008
+      }
+      device [
+        RotationalMotor {
+          name "l_hip_roll"
+          controlPID 18 0 0.5
+          minPosition -0.45
+          maxPosition 0.45
+          maxVelocity 8
+          maxTorque 2.5
+        }
+        PositionSensor {
+          name "l_hip_roll_sensor"
+        }
+      ]
+      endPoint Solid {
+        translation 0 0.026 -0.061
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.22 0.24 0.28
+              roughness 0.5
+              metalness 0
+            }
+            geometry Box {
+              size 0.036 0.028 0.022
+            }
+          }
+          HingeJoint {
+            jointParameters HingeJointParameters {
+              axis 0 1 0
+              anchor 0 0 -0.013
+              minStop -0.95
+              maxStop 0.95
+              dampingConstant 0.008
+            }
+            device [
+              RotationalMotor {
+                name "l_hip_pitch"
+                controlPID 18 0 0.5
+                minPosition -0.85
+                maxPosition 0.85
+                maxVelocity 8
+                maxTorque 2.5
+              }
+              PositionSensor {
+                name "l_hip_pitch_sensor"
+              }
+            ]
+            endPoint Solid {
+              translation 0 0 -0.050
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.14 0.45 0.88
+                    roughness 0.35
+                    metalness 0
+                  }
+                  geometry Box {
+                    size 0.030 0.026 0.072
+                  }
+                }
+                HingeJoint {
+                  jointParameters HingeJointParameters {
+                    axis 0 1 0
+                    anchor 0 0 -0.039
+                    minStop -0.75
+                    maxStop 0.75
+                    dampingConstant 0.008
+                  }
+                  device [
+                    RotationalMotor {
+                      name "l_ankle_pitch"
+                      controlPID 18 0 0.5
+                      minPosition -0.65
+                      maxPosition 0.65
+                      maxVelocity 8
+                      maxTorque 2.5
+                    }
+                    PositionSensor {
+                      name "l_ankle_pitch_sensor"
+                    }
+                  ]
+                  endPoint Solid {
+                    translation 0.004 0 -0.048
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.92 0.42 0.14
+                          roughness 0.75
+                          metalness 0
+                        }
+                        geometry Box {
+                          size 0.070 0.045 0.012
+                        }
+                      }
+                    ]
+                    name "l_foot"
+                    contactMaterial "rubber_foot"
+                    boundingObject Box {
+                      size 0.070 0.045 0.012
+                    }
+                    physics Physics {
+                      density -1
+                      mass 0.036
+                    }
+                  }
+                }
+              ]
+              name "l_thigh"
+              boundingObject Box {
+                size 0.030 0.026 0.072
+              }
+              physics Physics {
+                density -1
+                mass 0.042
+              }
+            }
+          }
+        ]
+        name "l_hip_bracket"
+        boundingObject Box {
+          size 0.036 0.028 0.022
+        }
+        physics Physics {
+          density -1
+          mass 0.026
+        }
+      }
+    }
+    # ==================== RIGHT LEG (3-DOF SERIAL CHAIN) ====================
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 1 0 0
+        anchor 0 -0.026 -0.052
+        minStop -0.50
+        maxStop 0.50
+        dampingConstant 0.008
+      }
+      device [
+        RotationalMotor {
+          name "r_hip_roll"
+          controlPID 18 0 0.5
+          minPosition -0.45
+          maxPosition 0.45
+          maxVelocity 8
+          maxTorque 2.5
+        }
+        PositionSensor {
+          name "r_hip_roll_sensor"
+        }
+      ]
+      endPoint Solid {
+        translation 0 -0.026 -0.061
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.22 0.24 0.28
+              roughness 0.5
+              metalness 0
+            }
+            geometry Box {
+              size 0.036 0.028 0.022
+            }
+          }
+          HingeJoint {
+            jointParameters HingeJointParameters {
+              axis 0 1 0
+              anchor 0 0 -0.013
+              minStop -0.95
+              maxStop 0.95
+              dampingConstant 0.008
+            }
+            device [
+              RotationalMotor {
+                name "r_hip_pitch"
+                controlPID 18 0 0.5
+                minPosition -0.85
+                maxPosition 0.85
+                maxVelocity 8
+                maxTorque 2.5
+              }
+              PositionSensor {
+                name "r_hip_pitch_sensor"
+              }
+            ]
+            endPoint Solid {
+              translation 0 0 -0.050
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.14 0.45 0.88
+                    roughness 0.35
+                    metalness 0
+                  }
+                  geometry Box {
+                    size 0.030 0.026 0.072
+                  }
+                }
+                HingeJoint {
+                  jointParameters HingeJointParameters {
+                    axis 0 1 0
+                    anchor 0 0 -0.039
+                    minStop -0.75
+                    maxStop 0.75
+                    dampingConstant 0.008
+                  }
+                  device [
+                    RotationalMotor {
+                      name "r_ankle_pitch"
+                      controlPID 18 0 0.5
+                      minPosition -0.65
+                      maxPosition 0.65
+                      maxVelocity 8
+                      maxTorque 2.5
+                    }
+                    PositionSensor {
+                      name "r_ankle_pitch_sensor"
+                    }
+                  ]
+                  endPoint Solid {
+                    translation 0.004 0 -0.048
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.92 0.42 0.14
+                          roughness 0.75
+                          metalness 0
+                        }
+                        geometry Box {
+                          size 0.070 0.045 0.012
+                        }
+                      }
+                    ]
+                    name "r_foot"
+                    contactMaterial "rubber_foot"
+                    boundingObject Box {
+                      size 0.070 0.045 0.012
+                    }
+                    physics Physics {
+                      density -1
+                      mass 0.036
+                    }
+                  }
+                }
+              ]
+              name "r_thigh"
+              boundingObject Box {
+                size 0.030 0.026 0.072
+              }
+              physics Physics {
+                density -1
+                mass 0.042
+              }
+            }
+          }
+        ]
+        name "r_hip_bracket"
+        boundingObject Box {
+          size 0.036 0.028 0.022
+        }
+        physics Physics {
+          density -1
+          mass 0.026
+        }
+      }
+    }
+    # ==================== ARMS (2 DOF) ====================
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 0.056 0.028
+        minStop -1.65
+        maxStop 1.65
+        dampingConstant 0.004
+      }
+      device [
+        RotationalMotor {
+          name "l_shoulder_pitch"
+          controlPID 12 0 0.2
+          minPosition -1.57
+          maxPosition 1.57
+          maxVelocity 10
+          maxTorque 1.0
+        }
+        PositionSensor {
+          name "l_shoulder_pitch_sensor"
+        }
+      ]
+      endPoint Solid {
+        translation 0 0.056 -0.005
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.14 0.45 0.88
+              roughness 0.35
+              metalness 0
+            }
+            geometry Box {
+              size 0.022 0.018 0.075
+            }
+          }
+        ]
+        name "l_arm"
+        boundingObject Box {
+          size 0.022 0.018 0.075
+        }
+        physics Physics {
+          density -1
+          mass 0.024
+        }
+      }
+    }
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 -0.056 0.028
+        minStop -1.65
+        maxStop 1.65
+        dampingConstant 0.004
+      }
+      device [
+        RotationalMotor {
+          name "r_shoulder_pitch"
+          controlPID 12 0 0.2
+          minPosition -1.57
+          maxPosition 1.57
+          maxVelocity 10
+          maxTorque 1.0
+        }
+        PositionSensor {
+          name "r_shoulder_pitch_sensor"
+        }
+      ]
+      endPoint Solid {
+        translation 0 -0.056 -0.005
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.14 0.45 0.88
+              roughness 0.35
+              metalness 0
+            }
+            geometry Box {
+              size 0.022 0.018 0.075
+            }
+          }
+        ]
+        name "r_arm"
+        boundingObject Box {
+          size 0.022 0.018 0.075
+        }
+        physics Physics {
+          density -1
+          mass 0.024
+        }
+      }
+    }
+    # ==================== HEAD (2-DOF SERIAL CHAIN) ====================
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 0 1
+        anchor 0 0 0.052
+        minStop -1.30
+        maxStop 1.30
+        dampingConstant 0.004
+      }
+      device [
+        RotationalMotor {
+          name "head_pan"
+          controlPID 12 0 0.3
+          minPosition -1.20
+          maxPosition 1.20
+          maxVelocity 8
+          maxTorque 0.8
+        }
+        PositionSensor {
+          name "head_pan_sensor"
+        }
+      ]
+      endPoint Solid {
+        translation 0 0 0.058
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.22 0.24 0.28
+              roughness 0.5
+              metalness 0
+            }
+            geometry Box {
+              size 0.024 0.024 0.018
+            }
+          }
+          HingeJoint {
+            jointParameters HingeJointParameters {
+              axis 0 1 0
+              anchor 0 0 0.012
+              minStop -0.70
+              maxStop 0.80
+              dampingConstant 0.004
+            }
+            device [
+              RotationalMotor {
+                name "head_tilt"
+                controlPID 12 0 0.3
+                minPosition -0.60
+                maxPosition 0.70
+                maxVelocity 8
+                maxTorque 0.8
+              }
+              PositionSensor {
+                name "head_tilt_sensor"
+              }
+            ]
+            endPoint Solid {
+              translation 0.002 0 0.036
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.94 0.95 0.98
+                    roughness 0.3
+                    metalness 0
+                  }
+                  geometry Box {
+                    size 0.048 0.056 0.044
+                  }
+                }
+                Pose {
+                  translation 0.0245 0 0.002
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.10 0.12 0.15
+                        roughness 0.4
+                        metalness 0
+                      }
+                      geometry Box {
+                        size 0.003 0.038 0.020
+                      }
+                    }
+                  ]
+                }
+                Camera {
+                  translation 0.027 0 0.002
+                  children [
+                    Pose {
+                      rotation 0 1 0 1.570796
+                      children [
+                        Shape {
+                          appearance PBRAppearance {
+                            baseColor 0.06 0.08 0.10
+                            roughness 0.2
+                            metalness 1
+                          }
+                          geometry Cylinder {
+                            height 0.004
+                            radius 0.007
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                  name "esp32_cam"
+                  fieldOfView 1.15
+                  width 320
+                  height 240
+                  near 0.01
+                  antiAliasing TRUE
+                }
+                TouchSensor {
+                  translation 0 0 0.026
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.18 0.78 0.68
+                        roughness 0.4
+                        metalness 0
+                      }
+                      geometry Box {
+                        size 0.036 0.040 0.006
+                      }
+                    }
+                  ]
+                  name "head_touch"
+                  boundingObject Box {
+                    size 0.036 0.040 0.006
+                  }
+                  type "bumper"
+                }
+              ]
+              name "head"
+              boundingObject Box {
+                size 0.048 0.056 0.044
+              }
+              physics Physics {
+                density -1
+                mass 0.036
+              }
+            }
+          }
+        ]
+        name "neck"
+        boundingObject Box {
+          size 0.024 0.024 0.018
+        }
+        physics Physics {
+          density -1
+          mass 0.015
+        }
+      }
+    }
+  ]
+  name "mini_toddlerbot"
+  boundingObject Box {
+    size 0.065 0.090 0.095
+  }
+  physics Physics {
+    density -1
+    mass 0.210
+  }
+  controller "toddlerbot_controller"
+}

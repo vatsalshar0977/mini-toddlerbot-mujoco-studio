@@ -1,0 +1,157 @@
+<mujoco model="mini_toddlerbot_10dof">
+  <compiler angle="radian" coordinate="local" inertiafromgeom="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" iterations="50" solver="Newton" tolerance="1e-10"/>
+
+  <visual>
+    <headlight diffuse="0.45 0.45 0.45" ambient="0.28 0.28 0.28" specular="0.15 0.15 0.15"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global offwidth="640" offheight="480"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.72 0.85 0.98" rgb2="0.18 0.24 0.32" width="512" height="512"/>
+    <texture name="grid_tex" type="2d" builtin="checker" rgb1="0.78 0.81 0.85" rgb2="0.64 0.68 0.74" width="512" height="512" mark="edge" markrgb="0.48 0.53 0.60"/>
+    <material name="floor_mat" texture="grid_tex" texrepeat="6 6" texuniform="true" reflectance="0.06"/>
+    <material name="torso_mat" rgba="0.93 0.95 0.98 1.0" specular="0.35" shininess="0.4"/>
+    <material name="servo_mat" rgba="0.20 0.22 0.26 1.0" specular="0.25" shininess="0.3"/>
+    <material name="limb_mat"  rgba="0.14 0.48 0.92 1.0" specular="0.4" shininess="0.5"/>
+    <material name="foot_mat"  rgba="0.94 0.42 0.14 1.0" specular="0.1" shininess="0.1"/>
+    <material name="visor_mat" rgba="0.08 0.10 0.13 1.0" specular="0.6" shininess="0.8"/>
+    <material name="eye_mat"   rgba="0.10 0.85 1.00 1.0" emission="0.6"/>
+    <material name="touch_mat" rgba="0.16 0.80 0.68 1.0" specular="0.3" shininess="0.4"/>
+    <material name="ball_mat"  rgba="0.96 0.10 0.10 1.0" specular="0.5" shininess="0.7" emission="0.15"/>
+  </asset>
+
+  <default>
+    <joint limited="true" damping="0.04" armature="0.002" frictionloss="0.01"/>
+    <geom condim="4" friction="1.3 0.02 0.01" solimp="0.95 0.99 0.001" solref="0.015 1"/>
+  </default>
+
+  <worldbody>
+    <light pos="0.8 -0.8 1.8" dir="-0.4 0.4 -1.0" diffuse="0.70 0.69 0.66" specular="0.25 0.25 0.25" castshadow="true"/>
+    <light pos="-1.0 1.0 1.5" dir="0.5 -0.5 -1.0" diffuse="0.22 0.25 0.30" castshadow="false"/>
+
+    <!-- Arena Floor -->
+    <geom name="floor" type="plane" size="5 5 0.05" material="floor_mat" friction="1.4 0.02 0.01"/>
+
+    <!-- Tracking Camera View for Clean Third-Person Visualization -->
+    <camera name="overview_cam" mode="trackcom" target="torso" pos="0.45 -0.45 0.32" xyaxes="0.707 0.707 0 -0.22 0.22 0.95" fovy="45"/>
+
+    <!-- Movable Red Target Ball (Drag with Ctrl+Right-Click in Viewer, or moved automatically by Vision Trainer) -->
+    <body name="target_ball" mocap="true" pos="0.45 0.0 0.16">
+      <geom name="target_ball_geom" type="sphere" size="0.045" mass="0.001" material="ball_mat" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- ==================== 10-DOF MINI-TODDLERBOT (517g Total) ==================== -->
+    <body name="torso" pos="0 0 0.165">
+      <freejoint name="root"/>
+      <!-- Torso Shell (210g: ESP32-S3-CAM, PCA9685, 2S LiPo low-mounted, dual bucks) -->
+      <geom name="torso_geom" type="box" size="0.0325 0.045 0.0475" mass="0.210" material="torso_mat"/>
+      <!-- Decorative 0.96" OLED Chest Display -->
+      <geom name="oled_bezel" type="box" pos="0.033 0 0.010" size="0.0015 0.024 0.012" mass="0.0001" material="visor_mat" contype="0" conaffinity="0"/>
+      <geom name="oled_eye_l" type="box" pos="0.0348 0.008 0.011" size="0.0005 0.004 0.005" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
+      <geom name="oled_eye_r" type="box" pos="0.0348 -0.008 0.011" size="0.0005 0.004 0.005" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
+      <!-- Virtual MPU-6050 IMU Site at Center of Mass -->
+      <site name="imu_site" pos="0 0 0" size="0.005" rgba="0 1 0 0.4"/>
+
+      <!-- ==================== LEFT LEG (3-DOF SERIAL CHAIN) ==================== -->
+      <body name="l_hip_bracket" pos="0 0.026 -0.052">
+        <joint name="l_hip_roll" type="hinge" axis="1 0 0" range="-0.45 0.45"/>
+        <geom name="l_hip_geom" type="box" pos="0 0 -0.009" size="0.018 0.014 0.011" mass="0.026" material="servo_mat"/>
+
+        <body name="l_thigh" pos="0 0 -0.022">
+          <joint name="l_hip_pitch" type="hinge" axis="0 1 0" range="-0.85 0.85"/>
+          <geom name="l_thigh_geom" type="box" pos="0 0 -0.037" size="0.015 0.013 0.036" mass="0.042" material="limb_mat"/>
+
+          <body name="l_foot" pos="0 0 -0.076">
+            <joint name="l_ankle_pitch" type="hinge" axis="0 1 0" range="-0.65 0.65"/>
+            <geom name="l_foot_geom" type="box" pos="0.004 0 -0.009" size="0.035 0.0225 0.006" mass="0.036" material="foot_mat" friction="1.5 0.02 0.01"/>
+            <site name="l_foot_site" pos="0.004 0 -0.015" size="0.004" rgba="1 0.5 0 0.3"/>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== RIGHT LEG (3-DOF SERIAL CHAIN) ==================== -->
+      <body name="r_hip_bracket" pos="0 -0.026 -0.052">
+        <joint name="r_hip_roll" type="hinge" axis="1 0 0" range="-0.45 0.45"/>
+        <geom name="r_hip_geom" type="box" pos="0 0 -0.009" size="0.018 0.014 0.011" mass="0.026" material="servo_mat"/>
+
+        <body name="r_thigh" pos="0 0 -0.022">
+          <joint name="r_hip_pitch" type="hinge" axis="0 1 0" range="-0.85 0.85"/>
+          <geom name="r_thigh_geom" type="box" pos="0 0 -0.037" size="0.015 0.013 0.036" mass="0.042" material="limb_mat"/>
+
+          <body name="r_foot" pos="0 0 -0.076">
+            <joint name="r_ankle_pitch" type="hinge" axis="0 1 0" range="-0.65 0.65"/>
+            <geom name="r_foot_geom" type="box" pos="0.004 0 -0.009" size="0.035 0.0225 0.006" mass="0.036" material="foot_mat" friction="1.5 0.02 0.01"/>
+            <site name="r_foot_site" pos="0.004 0 -0.015" size="0.004" rgba="1 0.5 0 0.3"/>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== ARMS (2 DOF) ==================== -->
+      <body name="l_arm" pos="0 0.056 0.028">
+        <joint name="l_shoulder_pitch" type="hinge" axis="0 1 0" range="-1.57 1.57" damping="0.02" armature="0.001"/>
+        <geom name="l_arm_geom" type="box" pos="0 0 -0.033" size="0.011 0.009 0.0375" mass="0.024" material="limb_mat"/>
+      </body>
+
+      <body name="r_arm" pos="0 -0.056 0.028">
+        <joint name="r_shoulder_pitch" type="hinge" axis="0 1 0" range="-1.57 1.57" damping="0.02" armature="0.001"/>
+        <geom name="r_arm_geom" type="box" pos="0 0 -0.033" size="0.011 0.009 0.0375" mass="0.024" material="limb_mat"/>
+      </body>
+
+      <!-- ==================== HEAD (2-DOF SERIAL CHAIN + ESP32-CAM + TOUCH) ==================== -->
+      <body name="neck" pos="0 0 0.052">
+        <joint name="head_pan" type="hinge" axis="0 0 1" range="-1.20 1.20" damping="0.02" armature="0.001"/>
+        <geom name="neck_geom" type="box" pos="0 0 0.006" size="0.012 0.012 0.009" mass="0.015" material="servo_mat"/>
+
+        <body name="head" pos="0 0 0.018">
+          <joint name="head_tilt" type="hinge" axis="0 1 0" range="-0.60 0.70" damping="0.02" armature="0.001"/>
+          <geom name="head_geom" type="box" pos="0.002 0 0.024" size="0.024 0.028 0.022" mass="0.036" material="torso_mat"/>
+          <!-- Front Camera Visor -->
+          <geom name="head_visor" type="box" pos="0.0265 0 0.026" size="0.0015 0.020 0.010" mass="0.0001" material="visor_mat" contype="0" conaffinity="0"/>
+          <!-- Virtual ESP32-S3-CAM (OV2640 52-deg vertical / ~66-deg horizontal FOV looking along +X) -->
+          <camera name="esp32_cam" pos="0.029 0 0.026" xyaxes="0 -1 0 0 0 1" fovy="52"/>
+          <!-- Virtual TTP223 Head Touch Sensor Pad -->
+          <geom name="head_touch_pad" type="box" pos="0.002 0 0.049" size="0.018 0.020 0.003" mass="0.002" material="touch_mat"/>
+          <site name="head_touch_site" type="box" pos="0.002 0 0.050" size="0.020 0.022 0.004" rgba="0.16 0.80 0.68 0.25"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- Prevent adjacent-link self-collision snagging while keeping full floor collision -->
+  <contact>
+    <exclude body1="torso" body2="l_hip_bracket"/>
+    <exclude body1="torso" body2="r_hip_bracket"/>
+    <exclude body1="torso" body2="l_arm"/>
+    <exclude body1="torso" body2="r_arm"/>
+    <exclude body1="torso" body2="neck"/>
+    <exclude body1="l_hip_bracket" body2="l_thigh"/>
+    <exclude body1="l_thigh" body2="l_foot"/>
+    <exclude body1="r_hip_bracket" body2="r_thigh"/>
+    <exclude body1="r_thigh" body2="r_foot"/>
+    <exclude body1="neck" body2="head"/>
+  </contact>
+
+  <!-- 10x MG90S Metal-Gear Position Servo Actuators (Safe continuous torque ~1.3 N*m @ 6V) -->
+  <actuator>
+    <position name="act_l_hip_roll"       joint="l_hip_roll"       kp="8.0" kv="0.18" ctrlrange="-0.45 0.45" forcerange="-1.3 1.3"/>
+    <position name="act_l_hip_pitch"      joint="l_hip_pitch"      kp="8.0" kv="0.18" ctrlrange="-0.85 0.85" forcerange="-1.3 1.3"/>
+    <position name="act_l_ankle_pitch"    joint="l_ankle_pitch"    kp="8.0" kv="0.18" ctrlrange="-0.65 0.65" forcerange="-1.3 1.3"/>
+    <position name="act_r_hip_roll"       joint="r_hip_roll"       kp="8.0" kv="0.18" ctrlrange="-0.45 0.45" forcerange="-1.3 1.3"/>
+    <position name="act_r_hip_pitch"      joint="r_hip_pitch"      kp="8.0" kv="0.18" ctrlrange="-0.85 0.85" forcerange="-1.3 1.3"/>
+    <position name="act_r_ankle_pitch"    joint="r_ankle_pitch"    kp="8.0" kv="0.18" ctrlrange="-0.65 0.65" forcerange="-1.3 1.3"/>
+    <position name="act_l_shoulder_pitch" joint="l_shoulder_pitch" kp="3.5" kv="0.08" ctrlrange="-1.57 1.57" forcerange="-0.9 0.9"/>
+    <position name="act_r_shoulder_pitch" joint="r_shoulder_pitch" kp="3.5" kv="0.08" ctrlrange="-1.57 1.57" forcerange="-0.9 0.9"/>
+    <position name="act_head_pan"         joint="head_pan"         kp="3.0" kv="0.08" ctrlrange="-1.20 1.20" forcerange="-0.8 0.8"/>
+    <position name="act_head_tilt"        joint="head_tilt"        kp="3.0" kv="0.08" ctrlrange="-0.60 0.70" forcerange="-0.8 0.8"/>
+  </actuator>
+
+  <!-- Virtual Hardware Sensors (MPU-6050 IMU + TTP223 Head Touch) -->
+  <sensor>
+    <framequat     name="imu_quat"   objtype="site" objname="imu_site"/>
+    <gyro          name="imu_gyro"   site="imu_site"/>
+    <accelerometer name="imu_accel"  site="imu_site"/>
+    <touch         name="head_touch" site="head_touch_site"/>
+  </sensor>
+</mujoco>
