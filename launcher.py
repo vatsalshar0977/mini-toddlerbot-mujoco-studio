@@ -66,10 +66,12 @@ def main() -> None:
         print("  [5] Train ML Brain #3: Head-Pat Social Bandit (quick demo)")
         print("  [6] Launch FULL 3D ML Companion Studio (Walk + Vision + Pats!)")
         print("  [7] Export ALL Trained Brains -> ESP32-S3 C++ Firmware Headers")
+        print("  [8] Run Sim-to-Real Push-Recovery Benchmark (MG90S Stress Test)")
+        print("  [9] Test Wi-Fi UDP Telemetry Bridge (Local Loopback)")
         print("  [0] Exit")
         print("=" * 66)
 
-        choice = input("Pick an option (0-7): ").strip()
+        choice = input("Pick an option (0-9): ").strip()
 
         if choice == "1":
             run_cmd([py, "-m", "pip", "install", "-r", str(ROOT / "requirements.txt")])
@@ -90,11 +92,15 @@ def main() -> None:
             run_cmd([py, str(ROOT / "studio" / "play_studio.py"), "--mode", "companion"])
         elif choice == "7":
             run_cmd([py, str(ROOT / "ml" / "export_to_esp32.py")])
+        elif choice == "8":
+            run_cmd([py, str(ROOT / "sim" / "sysid_bench.py")])
+        elif choice == "9":
+            run_cmd([py, str(ROOT / "studio" / "wifi_bridge.py"), "--sim-loopback"])
         elif choice == "0":
             print("See you next time!")
             break
         else:
-            print("Please enter a number from 0 to 7.")
+            print("Please enter a number from 0 to 9.")
 
 
 if __name__ == "__main__":

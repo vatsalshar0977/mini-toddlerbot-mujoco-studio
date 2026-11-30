@@ -3,23 +3,25 @@
   <option timestep="0.002" gravity="0 0 -9.81" iterations="50" solver="Newton" tolerance="1e-10"/>
 
   <visual>
-    <headlight diffuse="0.45 0.45 0.45" ambient="0.28 0.28 0.28" specular="0.15 0.15 0.15"/>
-    <rgba haze="0.15 0.25 0.35 1"/>
+    <headlight diffuse="0.50 0.50 0.52" ambient="0.30 0.30 0.32" specular="0.25 0.25 0.28"/>
+    <rgba haze="0.12 0.18 0.26 1"/>
     <global offwidth="640" offheight="480"/>
   </visual>
 
   <asset>
-    <texture type="skybox" builtin="gradient" rgb1="0.72 0.85 0.98" rgb2="0.18 0.24 0.32" width="512" height="512"/>
-    <texture name="grid_tex" type="2d" builtin="checker" rgb1="0.78 0.81 0.85" rgb2="0.64 0.68 0.74" width="512" height="512" mark="edge" markrgb="0.48 0.53 0.60"/>
-    <material name="floor_mat" texture="grid_tex" texrepeat="6 6" texuniform="true" reflectance="0.06"/>
-    <material name="torso_mat" rgba="0.93 0.95 0.98 1.0" specular="0.35" shininess="0.4"/>
-    <material name="servo_mat" rgba="0.20 0.22 0.26 1.0" specular="0.25" shininess="0.3"/>
-    <material name="limb_mat"  rgba="0.14 0.48 0.92 1.0" specular="0.4" shininess="0.5"/>
-    <material name="foot_mat"  rgba="0.94 0.42 0.14 1.0" specular="0.1" shininess="0.1"/>
-    <material name="visor_mat" rgba="0.08 0.10 0.13 1.0" specular="0.6" shininess="0.8"/>
-    <material name="eye_mat"   rgba="0.10 0.85 1.00 1.0" emission="0.6"/>
-    <material name="touch_mat" rgba="0.16 0.80 0.68 1.0" specular="0.3" shininess="0.4"/>
-    <material name="ball_mat"  rgba="0.96 0.10 0.10 1.0" specular="0.5" shininess="0.7" emission="0.15"/>
+    <texture type="skybox" builtin="gradient" rgb1="0.14 0.20 0.30" rgb2="0.04 0.06 0.10" width="512" height="512"/>
+    <texture name="grid_tex" type="2d" builtin="checker" rgb1="0.82 0.85 0.89" rgb2="0.72 0.76 0.82" width="512" height="512" mark="edge" markrgb="0.54 0.60 0.68"/>
+    <material name="floor_mat"   texture="grid_tex" texrepeat="6 6" texuniform="true" reflectance="0.12"/>
+    <material name="shell_mat"   rgba="0.95 0.96 0.98 1.0" specular="0.55" shininess="0.65"/>
+    <material name="titanium_mat" rgba="0.18 0.20 0.24 1.0" specular="0.45" shininess="0.55"/>
+    <material name="accent_mat"  rgba="0.10 0.52 0.95 1.0" specular="0.50" shininess="0.60"/>
+    <material name="foot_mat"    rgba="0.96 0.44 0.12 1.0" specular="0.15" shininess="0.15"/>
+    <material name="visor_mat"   rgba="0.05 0.07 0.10 1.0" specular="0.85" shininess="0.95"/>
+    <material name="eye_mat"     rgba="0.10 0.92 1.00 1.0" emission="0.85"/>
+    <material name="touch_mat"   rgba="0.12 0.86 0.72 1.0" specular="0.40" shininess="0.50" emission="0.15"/>
+    <material name="ball_mat"    rgba="0.98 0.12 0.12 1.0" specular="0.60" shininess="0.75" emission="0.20"/>
+    <material name="dock_mat"    rgba="0.12 0.22 0.18 1.0" specular="0.40" shininess="0.50"/>
+    <material name="dock_glow"   rgba="0.10 0.95 0.55 1.0" emission="0.75"/>
   </asset>
 
   <default>
@@ -28,16 +30,23 @@
   </default>
 
   <worldbody>
-    <light pos="0.8 -0.8 1.8" dir="-0.4 0.4 -1.0" diffuse="0.70 0.69 0.66" specular="0.25 0.25 0.25" castshadow="true"/>
-    <light pos="-1.0 1.0 1.5" dir="0.5 -0.5 -1.0" diffuse="0.22 0.25 0.30" castshadow="false"/>
+    <light pos="0.9 -0.9 1.9" dir="-0.4 0.4 -1.0" diffuse="0.75 0.74 0.72" specular="0.35 0.35 0.35" castshadow="true"/>
+    <light pos="-1.0 1.0 1.6" dir="0.5 -0.5 -1.0" diffuse="0.25 0.30 0.38" castshadow="false"/>
 
     <!-- Arena Floor -->
     <geom name="floor" type="plane" size="5 5 0.05" material="floor_mat" friction="1.4 0.02 0.01"/>
 
+    <!-- Wireless Charging Dock Pad (robot walks here autonomously when battery is low!) -->
+    <body name="charging_dock" pos="-0.35 -0.35 0.002">
+      <geom name="dock_base" type="cylinder" size="0.11 0.002" material="dock_mat" contype="0" conaffinity="0"/>
+      <geom name="dock_ring" type="cylinder" pos="0 0 0.001" size="0.085 0.0015" material="dock_glow" contype="0" conaffinity="0"/>
+      <geom name="dock_core" type="cylinder" pos="0 0 0.002" size="0.068 0.0016" material="dock_mat" contype="0" conaffinity="0"/>
+    </body>
+
     <!-- Tracking Camera View for Clean Third-Person Visualization -->
     <camera name="overview_cam" mode="trackcom" target="torso" pos="0.45 -0.45 0.32" xyaxes="0.707 0.707 0 -0.22 0.22 0.95" fovy="45"/>
 
-    <!-- Movable Red Target Ball (Drag with Ctrl+Right-Click in Viewer, or moved automatically by Vision Trainer) -->
+    <!-- Movable Red Target Ball -->
     <body name="target_ball" mocap="true" pos="0.45 0.0 0.16">
       <geom name="target_ball_geom" type="sphere" size="0.045" mass="0.001" material="ball_mat" contype="0" conaffinity="0"/>
     </body>
@@ -45,23 +54,25 @@
     <!-- ==================== 10-DOF MINI-TODDLERBOT (517g Total) ==================== -->
     <body name="torso" pos="0 0 0.165">
       <freejoint name="root"/>
-      <!-- Torso Shell (210g: ESP32-S3-CAM, PCA9685, 2S LiPo low-mounted, dual bucks) -->
-      <geom name="torso_geom" type="box" size="0.0325 0.045 0.0475" mass="0.210" material="torso_mat"/>
-      <!-- Decorative 0.96" OLED Chest Display -->
-      <geom name="oled_bezel" type="box" pos="0.033 0 0.010" size="0.0015 0.024 0.012" mass="0.0001" material="visor_mat" contype="0" conaffinity="0"/>
-      <geom name="oled_eye_l" type="box" pos="0.0348 0.008 0.011" size="0.0005 0.004 0.005" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
-      <geom name="oled_eye_r" type="box" pos="0.0348 -0.008 0.011" size="0.0005 0.004 0.005" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
+      <!-- Sleek Rounded Torso Shell (210g) -->
+      <geom name="torso_geom" type="ellipsoid" size="0.036 0.046 0.050" mass="0.210" material="shell_mat"/>
+      <!-- Dark Titanium Core Collar -->
+      <geom name="torso_collar" type="cylinder" pos="0 0 0.042" size="0.024 0.006" mass="0.0001" material="titanium_mat" contype="0" conaffinity="0"/>
+      <!-- Glowing Chest Status Ring & OLED Bezel -->
+      <geom name="oled_bezel" type="box" pos="0.033 0 0.010" size="0.002 0.026 0.014" mass="0.0001" material="visor_mat" contype="0" conaffinity="0"/>
+      <geom name="oled_eye_l" type="capsule" pos="0.0355 0.009 0.011" fromto="0 0 -0.004 0 0 0.004" size="0.003" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
+      <geom name="oled_eye_r" type="capsule" pos="0.0355 -0.009 0.011" fromto="0 0 -0.004 0 0 0.004" size="0.003" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
       <!-- Virtual MPU-6050 IMU Site at Center of Mass -->
       <site name="imu_site" pos="0 0 0" size="0.005" rgba="0 1 0 0.4"/>
 
       <!-- ==================== LEFT LEG (3-DOF SERIAL CHAIN) ==================== -->
       <body name="l_hip_bracket" pos="0 0.026 -0.052">
         <joint name="l_hip_roll" type="hinge" axis="1 0 0" range="-0.45 0.45"/>
-        <geom name="l_hip_geom" type="box" pos="0 0 -0.009" size="0.018 0.014 0.011" mass="0.026" material="servo_mat"/>
+        <geom name="l_hip_geom" type="cylinder" pos="0 0 -0.009" size="0.015 0.011" mass="0.026" material="titanium_mat"/>
 
         <body name="l_thigh" pos="0 0 -0.022">
           <joint name="l_hip_pitch" type="hinge" axis="0 1 0" range="-0.85 0.85"/>
-          <geom name="l_thigh_geom" type="box" pos="0 0 -0.037" size="0.015 0.013 0.036" mass="0.042" material="limb_mat"/>
+          <geom name="l_thigh_geom" type="capsule" fromto="0 0 -0.004 0 0 -0.068" size="0.014" mass="0.042" material="accent_mat"/>
 
           <body name="l_foot" pos="0 0 -0.076">
             <joint name="l_ankle_pitch" type="hinge" axis="0 1 0" range="-0.65 0.65"/>
@@ -74,11 +85,11 @@
       <!-- ==================== RIGHT LEG (3-DOF SERIAL CHAIN) ==================== -->
       <body name="r_hip_bracket" pos="0 -0.026 -0.052">
         <joint name="r_hip_roll" type="hinge" axis="1 0 0" range="-0.45 0.45"/>
-        <geom name="r_hip_geom" type="box" pos="0 0 -0.009" size="0.018 0.014 0.011" mass="0.026" material="servo_mat"/>
+        <geom name="r_hip_geom" type="cylinder" pos="0 0 -0.009" size="0.015 0.011" mass="0.026" material="titanium_mat"/>
 
         <body name="r_thigh" pos="0 0 -0.022">
           <joint name="r_hip_pitch" type="hinge" axis="0 1 0" range="-0.85 0.85"/>
-          <geom name="r_thigh_geom" type="box" pos="0 0 -0.037" size="0.015 0.013 0.036" mass="0.042" material="limb_mat"/>
+          <geom name="r_thigh_geom" type="capsule" fromto="0 0 -0.004 0 0 -0.068" size="0.014" mass="0.042" material="accent_mat"/>
 
           <body name="r_foot" pos="0 0 -0.076">
             <joint name="r_ankle_pitch" type="hinge" axis="0 1 0" range="-0.65 0.65"/>
@@ -91,28 +102,32 @@
       <!-- ==================== ARMS (2 DOF) ==================== -->
       <body name="l_arm" pos="0 0.056 0.028">
         <joint name="l_shoulder_pitch" type="hinge" axis="0 1 0" range="-1.57 1.57" damping="0.02" armature="0.001"/>
-        <geom name="l_arm_geom" type="box" pos="0 0 -0.033" size="0.011 0.009 0.0375" mass="0.024" material="limb_mat"/>
+        <geom name="l_shoulder_cap" type="sphere" pos="0 0 0" size="0.013" mass="0.004" material="titanium_mat" contype="0" conaffinity="0"/>
+        <geom name="l_arm_geom" type="capsule" fromto="0 0 -0.004 0 0 -0.064" size="0.010" mass="0.020" material="shell_mat"/>
       </body>
 
       <body name="r_arm" pos="0 -0.056 0.028">
         <joint name="r_shoulder_pitch" type="hinge" axis="0 1 0" range="-1.57 1.57" damping="0.02" armature="0.001"/>
-        <geom name="r_arm_geom" type="box" pos="0 0 -0.033" size="0.011 0.009 0.0375" mass="0.024" material="limb_mat"/>
+        <geom name="r_shoulder_cap" type="sphere" pos="0 0 0" size="0.013" mass="0.004" material="titanium_mat" contype="0" conaffinity="0"/>
+        <geom name="r_arm_geom" type="capsule" fromto="0 0 -0.004 0 0 -0.064" size="0.010" mass="0.020" material="shell_mat"/>
       </body>
 
       <!-- ==================== HEAD (2-DOF SERIAL CHAIN + ESP32-CAM + TOUCH) ==================== -->
       <body name="neck" pos="0 0 0.052">
         <joint name="head_pan" type="hinge" axis="0 0 1" range="-1.20 1.20" damping="0.02" armature="0.001"/>
-        <geom name="neck_geom" type="box" pos="0 0 0.006" size="0.012 0.012 0.009" mass="0.015" material="servo_mat"/>
+        <geom name="neck_geom" type="cylinder" pos="0 0 0.006" size="0.012 0.009" mass="0.015" material="titanium_mat"/>
 
         <body name="head" pos="0 0 0.018">
           <joint name="head_tilt" type="hinge" axis="0 1 0" range="-0.60 0.70" damping="0.02" armature="0.001"/>
-          <geom name="head_geom" type="box" pos="0.002 0 0.024" size="0.024 0.028 0.022" mass="0.036" material="torso_mat"/>
-          <!-- Front Camera Visor -->
-          <geom name="head_visor" type="box" pos="0.0265 0 0.026" size="0.0015 0.020 0.010" mass="0.0001" material="visor_mat" contype="0" conaffinity="0"/>
-          <!-- Virtual ESP32-S3-CAM (OV2640 52-deg vertical / ~66-deg horizontal FOV looking along +X) -->
-          <camera name="esp32_cam" pos="0.029 0 0.026" xyaxes="0 -1 0 0 0 1" fovy="52"/>
+          <geom name="head_geom" type="ellipsoid" pos="0.002 0 0.025" size="0.028 0.032 0.025" mass="0.036" material="shell_mat"/>
+          <!-- Sleek Dark Glass Front Visor + Glowing Eyes -->
+          <geom name="head_visor" type="ellipsoid" pos="0.022 0 0.026" size="0.010 0.024 0.013" mass="0.0001" material="visor_mat" contype="0" conaffinity="0"/>
+          <geom name="head_eye_l" type="sphere" pos="0.030 0.009 0.027" size="0.0035" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
+          <geom name="head_eye_r" type="sphere" pos="0.030 -0.009 0.027" size="0.0035" mass="0.0001" material="eye_mat" contype="0" conaffinity="0"/>
+          <!-- Virtual ESP32-S3-CAM (OV2640 52-deg vertical FOV looking along +X) -->
+          <camera name="esp32_cam" pos="0.032 0 0.026" xyaxes="0 -1 0 0 0 1" fovy="52"/>
           <!-- Virtual TTP223 Head Touch Sensor Pad -->
-          <geom name="head_touch_pad" type="box" pos="0.002 0 0.049" size="0.018 0.020 0.003" mass="0.002" material="touch_mat"/>
+          <geom name="head_touch_pad" type="cylinder" pos="0.002 0 0.049" size="0.017 0.003" mass="0.002" material="touch_mat"/>
           <site name="head_touch_site" type="box" pos="0.002 0 0.050" size="0.020 0.022 0.004" rgba="0.16 0.80 0.68 0.25"/>
         </body>
       </body>

@@ -294,10 +294,12 @@ def run_interactive_studio(mode: str = "companion") -> None:
     """Launch MuJoCo native interactive 3D viewer + optional live ESP32-CAM/OLED HUD."""
     import mujoco.viewer
 
+    from ml.companion_mind import CompanionMind
     from ml.policy_numpy import load_walking_policy
     from ml.social_bandit import ACTIONS, CONTEXTS, OLED_MOODS, SocialContextualBandit
     from ml.vision_model import IMG_H, IMG_W, NumpyVisionCNN
     from sim.env import MiniToddlerBotMuJoCoEnv
+    from studio.oled_renderer import render_oled_face
 
     env = MiniToddlerBotMuJoCoEnv(domain_rand=False, speed_cmd=1.0, turn_cmd=0.0, max_episode_steps=1_000_000)
     obs, _ = env.reset(seed=42)
@@ -306,6 +308,7 @@ def run_interactive_studio(mode: str = "companion") -> None:
     vis_npz = MODELS_DIR / "vision_cnn.npz"
     vision_cnn = NumpyVisionCNN(vis_npz) if vis_npz.exists() else None
     bandit = SocialContextualBandit()
+    mind = CompanionMind(bandit=bandit)
 
     # Check if OpenCV is available for the live ESP32-CAM + OLED companion window
     has_cv2 = False
@@ -346,6 +349,11 @@ def run_interactive_studio(mode: str = "companion") -> None:
         ch = chr(keycode).upper() if 32 <= keycode < 127 else ""
         if ch == "P":
             state["pat_requested"] = True
+            mind.on_head_pat()
+        elif ch == "B":
+            mind.energy = 18.0
+            mind.seeking_charger = True
+            print("[NEEDS] Low battery simulated (18%) -> Robot will walk to green Charging Dock!")
         elif ch == "T":
             if walk_policy is not None:
                 state["use_ppo"] = not state["use_ppo"]
