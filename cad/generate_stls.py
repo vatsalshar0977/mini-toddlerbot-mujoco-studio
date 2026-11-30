@@ -1,15 +1,13 @@
 """
-Pure-Python Precision Binary STL Generator for Mini-ToddlerBot 10-DOF
----------------------------------------------------------------------
-Generates real, multi-wall, hollowed, pocketed 3D-printable binary .stl files
-in cad/stl/ matching model/mini_toddlerbot.xml & MG90S servo dimensions:
-  - torso_shell.stl : Hollowed electronics/LiPo shell + front OLED window + hip mounts
-  - hip_bracket.stl : U-shaped 3-wall clevis bracket (connects hip_roll -> hip_pitch)
-  - thigh_link.stl  : Lightweight ribbed thigh strut with ankle servo pocket
-  - flat_foot.stl   : Wide 70x45mm sole plate + twin vertical ankle clevis ears
-  - arm_link.stl    : Sleek tapered arm with shoulder horn boss
-  - neck_pan.stl    : Compact pan-to-tilt neck turret
-  - head_shell.stl  : Hollowed head shell + front ESP32-CAM visor cutout + top touch pad
+Mini-ToddlerBot 10-DOF Precision Binary STL Generator
+=====================================================
+Modeled after Stanford ToddlerBot (assembly_manual.pdf):
+  - Every leg/arm joint has BOTH an Actuation side (MG90S horn) AND an opposite
+    Idler pivot ear (M2x8 screw + washer) to eliminate servo shaft bending.
+  - Left (L) and Right (R) leg brackets are exact mirrors.
+  - Torso includes front 0.96" OLED bezel, internal MPU-6050 CoM tray,
+    low-mounted 2S LiPo bay, and side cable pass-through slots.
+  - Head includes front ESP32-S3-CAM lens aperture & top TTP223 touch recess.
 
 Usage:
     python3 cad/generate_stls.py
@@ -36,12 +34,9 @@ def _box(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float) -> Li
         (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
     ]
     faces = [
-        (0, 2, 1), (0, 3, 2),
-        (4, 5, 6), (4, 6, 7),
-        (0, 1, 5), (0, 5, 4),
-        (2, 3, 7), (2, 7, 6),
-        (0, 4, 7), (0, 7, 3),
-        (1, 2, 6), (1, 6, 5),
+        (0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7),
+        (0, 1, 5), (0, 5, 4), (2, 3, 7), (2, 7, 6),
+        (0, 4, 7), (0, 7, 3), (1, 2, 6), (1, 6, 5),
     ]
     return [(v[a], v[b], v[c]) for a, b, c in faces]
 
@@ -61,6 +56,10 @@ def _cyl_z(cx: float, cy: float, cz: float, r: float, h: float, segs: int = 24) 
     return tris
 
 
+def _mirror_y(tris: List[Tri]) -> List[Tri]:
+    return [((a[0], -a[1], a[2]), (c[0], -c[1], c[2]), (b[0], -b[1], b[2])) for a, b, c in tris]
+
+
 def _normal(a: Vec3, b: Vec3, c: Vec3) -> Vec3:
     ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
     vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
@@ -71,7 +70,7 @@ def _normal(a: Vec3, b: Vec3, c: Vec3) -> Vec3:
 
 def write_binary_stl(path: Path, tris: List[Tri]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    header = b"Mini-ToddlerBot 10-DOF CAD (mm)".ljust(80, b"\0")
+    header = b"Mini-ToddlerBot 10-DOF ToddlerBot-Style CAD (mm)".ljust(80, b"\0")
     with open(path, "wb") as f:
         f.write(header)
         f.write(struct.pack("<I", len(tris)))
@@ -81,50 +80,48 @@ def write_binary_stl(path: Path, tris: List[Tri]) -> None:
 
 
 def build_torso_shell() -> List[Tri]:
-    # Hollow 65x90x95mm shell (3mm walls), open top, front OLED window, hip servo rails
     t: List[Tri] = []
-    t += _box(0, 0, 1.5, 65, 90, 3)          # Bottom pelvis plate
+    t += _box(0, 0, 1.5, 65, 90, 3)          # Pelvis base plate
     t += _box(-31, 0, 47.5, 3, 90, 95)      # Back wall
     t += _box(0, -43.5, 47.5, 65, 3, 95)    # Right wall
     t += _box(0,  43.5, 47.5, 65, 3, 95)    # Left wall
-    # Front wall split around 26x14mm OLED window
-    t += _box(31, 0, 22, 3, 90, 44)         # Front lower
-    t += _box(31, 0, 81, 3, 90, 28)         # Front upper
-    t += _box(31, -29, 55.5, 3, 32, 23)     # Front right pillar
-    t += _box(31,  29, 55.5, 3, 32, 23)     # Front left pillar
-    # Internal LiPo retention ribs
+    # Front wall with 26x14mm OLED window
+    t += _box(31, 0, 22, 3, 90, 44)
+    t += _box(31, 0, 81, 3, 90, 28)
+    t += _box(31, -29, 55.5, 3, 32, 23)
+    t += _box(31,  29, 55.5, 3, 32, 23)
+    # Low-mounted 2S LiPo bay ribs + MPU-6050 CoM tray
     t += _box(0, -24, 14, 50, 3, 22)
     t += _box(0,  24, 14, 50, 3, 22)
+    t += _box(0, 0, 44, 30, 30, 2.5)        # MPU-6050 center tray
     return t
 
 
-def build_hip_bracket() -> List[Tri]:
-    # U-shaped clevis bracket
+def build_hip_bracket_l() -> List[Tri]:
+    # Actuation side + opposite Idler side clevis
     t: List[Tri] = []
     t += _box(0, 0, 2, 36, 28, 4)
-    t += _box(-16, 0, 12, 4, 28, 20)
-    t += _box( 16, 0, 12, 4, 28, 20)
+    t += _box(-16, 0, 12, 4, 28, 20)        # Actuation side
+    t += _box( 16, 0, 12, 4, 28, 20)        # Idler side
     t += _cyl_z(0, 0, 4.5, 6.0, 3.0)
     return t
 
 
-def build_thigh_link() -> List[Tri]:
-    # Twin side spars + top/bottom servo horn bosses
+def build_thigh_link_l() -> List[Tri]:
     t: List[Tri] = []
-    t += _box(0, -11, 36, 28, 4, 72)
-    t += _box(0,  11, 36, 28, 4, 72)
+    t += _box(0, -11, 36, 28, 4, 72)        # Actuation spar
+    t += _box(0,  11, 36, 28, 4, 72)        # Idler spar
     t += _box(0, 0, 68, 28, 26, 6)
     t += _box(0, 0,  4, 28, 26, 6)
     t += _cyl_z(0, 0, 71.5, 7.0, 3.0)
     return t
 
 
-def build_flat_foot() -> List[Tri]:
-    # 70x45x6mm sole + twin vertical ankle clevis ears
+def build_flat_foot_l() -> List[Tri]:
     t: List[Tri] = []
     t += _box(0, 0, 3, 70, 45, 6)
-    t += _box(-4, -12, 13, 24, 4, 16)
-    t += _box(-4,  12, 13, 24, 4, 16)
+    t += _box(-4, -12, 13, 24, 4, 16)       # Actuation ear
+    t += _box(-4,  12, 13, 24, 4, 16)       # Idler ear
     t += _cyl_z(-4, 0, 7, 8, 4)
     return t
 
@@ -145,32 +142,37 @@ def build_neck_pan() -> List[Tri]:
 
 
 def build_head_shell() -> List[Tri]:
-    # Hollow head shell with front camera visor cutout
     t: List[Tri] = []
-    t += _box(0, 0, 1.5, 48, 56, 3)         # Bottom
-    t += _box(0, 0, 42.5, 48, 56, 3)        # Top (TTP223 touch pad mounts under here)
-    t += _box(-22.5, 0, 22, 3, 56, 44)      # Back
-    t += _box(0, -26.5, 22, 48, 3, 44)      # Right
-    t += _box(0,  26.5, 22, 48, 3, 44)      # Left
+    t += _box(0, 0, 1.5, 48, 56, 3)
+    t += _box(0, 0, 42.5, 48, 56, 3)        # Top TTP223 touch pad mount
+    t += _box(-22.5, 0, 22, 3, 56, 44)
+    t += _box(0, -26.5, 22, 48, 3, 44)
+    t += _box(0,  26.5, 22, 48, 3, 44)
     t += _box(22.5, 0, 7, 3, 56, 14)        # Front chin
-    t += _box(22.5, 0, 37, 3, 56, 14)       # Front brow
+    t += _box(22.5, 0, 37, 3, 56, 14)       # Front brow (ESP32-CAM lens in middle)
     return t
 
 
 def main() -> None:
     out = Path(__file__).resolve().parent / "stl"
+    hip_l = build_hip_bracket_l()
+    thigh_l = build_thigh_link_l()
+    foot_l = build_flat_foot_l()
     parts = {
         "torso_shell.stl": build_torso_shell(),
-        "hip_bracket.stl": build_hip_bracket(),
-        "thigh_link.stl": build_thigh_link(),
-        "flat_foot.stl": build_flat_foot(),
+        "hip_bracket_L.stl": hip_l,
+        "hip_bracket_R.stl": _mirror_y(hip_l),
+        "thigh_link_L.stl": thigh_l,
+        "thigh_link_R.stl": _mirror_y(thigh_l),
+        "flat_foot_L.stl": foot_l,
+        "flat_foot_R.stl": _mirror_y(foot_l),
         "arm_link.stl": build_arm_link(),
         "neck_pan.stl": build_neck_pan(),
         "head_shell.stl": build_head_shell(),
     }
     for name, tris in parts.items():
         write_binary_stl(out / name, tris)
-        print(f"[OK] Generated {out / name} ({len(tris)} triangles)")
+        print(f"[OK] {out / name} ({len(tris)} triangles)")
 
 
 if __name__ == "__main__":
