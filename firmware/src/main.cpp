@@ -43,6 +43,92 @@ static constexpr int HEAD_TOUCH_PIN = 41;
 static constexpr int BUZZER_PIN     = 47;
 static constexpr int BATT_ADC_PIN   = 1;
 
+// ---------------------- OV2640 Camera ----------------------
+// The camera was included but never initialised (esp_camera_init appeared
+// 0 times), so "vision" was a claim with nothing behind it. Camera init opens
+// a JPEG pipeline that takes tens of ms per frame; doing it in loop() would
+// blow the 50 Hz (20 ms) control budget. It therefore runs on its own
+// FreeRTOS task pinned to core 0, and the control loop (core 1) only ever
+// reads an atomic "someone is in view" flag.
+static constexpr int CAM_TASK_CORE   = 0;      // control loop stays on core 1
+static constexpr int CAM_TASK_PRIO   = 1;
+static constexpr int CAM_TASK_STACK  = 4096;
+static constexpr int CAM_TARGET_FPS  = 5;      // plenty for presence detection
+
+// ESP32-S3-CAM (N16R8) OV2640 pin map - unchanged from the camera header.
+static camera_config_t makeCameraConfig() {
+    camera_config_t c{};
+    c.ledc_channel = LEDC_CHANNEL_0;
+    c.ledc_timer   = LEDC_TIMER_0;
+    c.pin_d0       = 11;
+    c.pin_d1       = 9;
+    c.pin_d2       = 8;
+    c.pin_d3       = 10;
+    c.pin_d4       = 12;
+    c.pin_d5       = 18;
+    c.pin_d6       = 17;
+    c.pin_d7       = 16;
+    c.pin_xclk     = 15;
+    c.pin_pclk     = 13;
+    c.pin_vsync    = 6;
+    c.pin_href     = 7;
+    c.pin_sccb_sda = -1;                 // share the main I2C bus (21/14)
+    c.pin_sccb_scl = -1;
+    c.pin_pwdn     = -1;
+    c.pin_reset    = -1;
+    c.xclk_freq_hz = 20000000;
+    c.pixel_format = PIXFORMAT_GRAYSCALE; // 8-bit grey is all a presence CNN needs
+    c.frame_size   = FRAMESIZE_QQVGA;     // 160x120: ~19 KB, fits PSRAM easily
+    c.jpeg_quality = 12;
+    c.fb_count     = 2;
+    c.grab_mode    = CAMERA_GRAB_LATEST;
+    c.fb_location  = CAMERA_FB_IN_PSRAM;
+    return c;
+}
+
+static volatile bool    camReady     = false;
+static volatile uint8_t camPresence  = 0;      // 0..100 "is a person in view"
+static volatile uint32_t camFrameCnt = 0;
+
+// Cheap presence metric: mean absolute frame-to-frame difference in the centre
+// third of the image. A person moving in view raises it; an empty room does not.
+// This is deliberately simple - the trained CNN in ml/ needs the companion
+// bridge, not the robot, to stay inside the 50 Hz budget.
+static void cameraTask(void*) {
+    camera_config_t cfg = makeCameraConfig();
+    if (esp_camera_init(&cfg) != ESP_OK) {
+        Serial.println("CAMERA: init failed (check ribbon + PSRAM qio_opi)");
+        camReady = false;
+        vTaskDelete(nullptr);
+        return;
+    }
+    camReady = true;
+    Serial.println("CAMERA: OV2640 up on core 0");
+
+    static uint8_t prev[160 * 40];           // centre band, QQVGA
+    memset(prev, 0, sizeof(prev));
+
+    for (;;) {
+        camera_fb_t* fb = esp_camera_fb_get();
+        if (fb && fb->format == PIXFORMAT_GRAYSCALE && fb->width == 160) {
+            // centre band: rows 40..79, full width
+            const uint8_t* band = fb->buf + 40 * fb->width;
+            uint32_t acc = 0;
+            for (int i = 0; i < 160 * 40; ++i) {
+                acc += (uint8_t)abs((int)band[i] - (int)prev[i]);
+            }
+            memcpy(prev, band, sizeof(prev));
+            const uint32_t mad = acc / (160 * 40);          // 0..255
+            // 8 units of MAD is a comfortable "something moved" threshold
+            uint32_t pct = mad * 100u / 24u;
+            camPresence = (uint8_t)(pct > 100u ? 100u : pct);
+            camFrameCnt++;
+        }
+        if (fb) esp_camera_fb_return(fb);
+        vTaskDelay(pdMS_TO_TICKS(1000 / CAM_TARGET_FPS));
+    }
+}
+
 // ---------------------- Servo Calibration & Limits ----------------------
 static constexpr int NUM_SERVOS = 10;
 static float SERVO_DIR[NUM_SERVOS]  = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
@@ -74,6 +160,7 @@ static float prev2Act[POLICY_ACT_DIM] = {0};
 static bool  servosEnabled = false;
 static bool  safetyTripped = false;
 static bool  calibrationMode = CALIBRATION_MODE;
+static int   trimIndex = -1;      // which joint the '[' ']' keys nudge
 
 static int   activeContext = 3;   // 0=person_close 1=person_far 2=person_offcenter 3=idle_alone
 static int   activeAction  = 0;
@@ -116,6 +203,28 @@ static inline void buzzerWrite(bool sound) {
 void triggerBuzzerNonBlocking(unsigned long ms = 45) {
     buzzerWrite(true);
     buzzerOffMs = millis() + ms;
+}
+
+// ---------------------- Bandit NVS persistence ----------------------
+// prefs.get/prefs.put appeared 0 times even though the header comment claimed
+// "NVS-persisted Contextual Bandit" - every reboot threw the learned Q-table
+// away. Now the 4x4 Q and the 4x4 counts are saved on every credit and
+// restored at boot.
+static constexpr const char* NVS_NS = "toddlerbot";
+
+void loadBanditFromNvs() {
+    size_t nq = sizeof(BANDIT_Q), nc = sizeof(BANDIT_COUNTS);
+    if (prefs.getBytes("q", BANDIT_Q, nq) != nq) {
+        Serial.println("NVS: no saved Q-table, starting fresh");
+    }
+    if (prefs.getBytes("n", BANDIT_COUNTS, nc) != nc) {
+        Serial.println("NVS: no saved counts, starting fresh");
+    }
+}
+
+void saveBanditToNvs() {
+    prefs.putBytes("q", BANDIT_Q, sizeof(BANDIT_Q));
+    prefs.putBytes("n", BANDIT_COUNTS, sizeof(BANDIT_COUNTS));
 }
 
 // ---------------------- Battery monitor ----------------------
@@ -237,6 +346,14 @@ void setup() {
     for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, 0.0f);
 
     prefs.begin("toddlerbot", false);
+    loadBanditFromNvs();
+    if (prefs.getBytes("trim", SERVO_TRIM, sizeof(SERVO_TRIM)) == sizeof(SERVO_TRIM))
+        Serial.println("NVS: restored servo trims");
+
+    // Camera runs on core 0; the 50 Hz balance loop stays on core 1.
+    xTaskCreatePinnedToCore(cameraTask, "cam", CAM_TASK_STACK, nullptr,
+                            CAM_TASK_PRIO, nullptr, CAM_TASK_CORE);
+
     WiFi.softAP(WIFI_SSID, WIFI_PASS);
     udp.begin(UDP_PORT);
     lastRemoteIP = IPAddress(192, 168, 4, 2);  // SoftAP default gateway
@@ -249,7 +366,81 @@ void setup() {
     lastLoopUs = micros();
 }
 
+// ---------------------- Serial console ----------------------
+// Claude's guide said "type 'c' in the Serial Monitor to enter Calibration
+// Mode". That never existed - Serial.read() appeared 0 times and calibration
+// was compile-time only. It exists now. This runs at the top of loop() and is
+// non-blocking, so it cannot disturb the 50 Hz budget.
+//
+//   c  toggle calibration mode (all joints to 0 rad, tilt cutoff off)
+//   [  ]  pick the joint index to nudge        -  +  nudge trim by 0.02 rad
+//   p  print the current SERVO_TRIM table (paste into the source)
+//   s  save trims + bandit to NVS          r  restore trims from NVS
+//   ?  help
+static void handleSerialConsole() {
+    while (Serial.available() > 0) {
+        const int c = Serial.read();
+        switch (c) {
+            case 'c': case 'C':
+                calibrationMode = !calibrationMode;
+                if (calibrationMode) {
+                    for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, 0.0f);
+                    setServosPower(true);
+                }
+                drawOledFace(calibrationMode ? "CURIOUS" : "HAPPY",
+                             calibrationMode ? "CALIBRATION ON" : "CALIBRATION OFF");
+                Serial.printf("CALIBRATION_MODE = %s\n", calibrationMode ? "true" : "false");
+                break;
+            case '[':
+                trimIndex = (trimIndex <= 0) ? 0 : trimIndex - 1;
+                Serial.printf("trim index -> %d\n", trimIndex);
+                break;
+            case ']':
+                trimIndex = (trimIndex + 1) % NUM_SERVOS;
+                Serial.printf("trim index -> %d\n", trimIndex);
+                break;
+            case '+': case '=':
+                if (trimIndex >= 0) {
+                    SERVO_TRIM[trimIndex] += 0.02f;
+                    writeServoRad(trimIndex, 0.0f);
+                    Serial.printf("trim[%d] = %+.3f rad\n", trimIndex, SERVO_TRIM[trimIndex]);
+                }
+                break;
+            case '-': case '_':
+                if (trimIndex >= 0) {
+                    SERVO_TRIM[trimIndex] -= 0.02f;
+                    writeServoRad(trimIndex, 0.0f);
+                    Serial.printf("trim[%d] = %+.3f rad\n", trimIndex, SERVO_TRIM[trimIndex]);
+                }
+                break;
+            case 'p': case 'P':
+                Serial.print("static float SERVO_TRIM[NUM_SERVOS] = {");
+                for (int i = 0; i < NUM_SERVOS; ++i)
+                    Serial.printf("%.3ff%s", SERVO_TRIM[i], i + 1 < NUM_SERVOS ? ", " : "");
+                Serial.println("};");
+                break;
+            case 's': case 'S':
+                prefs.putBytes("trim", SERVO_TRIM, sizeof(SERVO_TRIM));
+                saveBanditToNvs();
+                Serial.println("saved trims + bandit to NVS");
+                break;
+            case 'r': case 'R':
+                if (prefs.getBytes("trim", SERVO_TRIM, sizeof(SERVO_TRIM)) == sizeof(SERVO_TRIM))
+                    Serial.println("restored trims from NVS");
+                else
+                    Serial.println("no saved trims");
+                break;
+            case '?':
+                Serial.println("c=calib  [ ]=joint  +/-=trim  p=print  s=save  r=restore");
+                break;
+            default: break;
+        }
+    }
+}
+
 void loop() {
+    handleSerialConsole();
+
     if (buzzerOffMs > 0 && millis() >= buzzerOffMs) {
         buzzerWrite(false);
         buzzerOffMs = 0;
@@ -332,6 +523,7 @@ void loop() {
         BANDIT_COUNTS[activeContext][activeAction] += 1;
         float lr = fmaxf(0.25f, 1.0f / BANDIT_COUNTS[activeContext][activeAction]);
         BANDIT_Q[activeContext][activeAction] += lr * (1.0f - BANDIT_Q[activeContext][activeAction]);
+        saveBanditToNvs();
         gestureTimer = 1.5f;
         speedCmd = (speedCmd < 0.5f) ? 1.0f : 0.0f;
         if (speedCmd > 0.5f) walkTimeSec = 0.0f;  // Reset soft-start ramp!
@@ -398,22 +590,50 @@ void loop() {
             memcpy(f + 16, &speedCmd, 4);
             memcpy(f + 20, &turnCmd, 4);
             f[24] = static_cast<uint8_t>(activeContext);
+            // (presence byte is packed into f[27] below)
             f[25] = static_cast<uint8_t>(activeAction);
             f[26] = safetyTripped ? 1 : 0;
-            f[27] = 0;
+            f[27] = camPresence;                    // 0..100 vision presence
+            f[28] = camReady ? 1 : 0;
+            f[29] = static_cast<uint8_t>(walkTimeSec > 0.05f ? 1 : 0);
             udp.write(f, 32);
             udp.endPacket();
         }
-        // Inbound: a single byte 0..3 sets the social context.
+        // Inbound command frame from studio/wifi_bridge.py or a phone:
+        //   [0]     magic 0xA5
+        //   [1]     opcode: 1=drive 2=head 3=context 4=calibrate-off
+        //   [2..5]  float arg0      [6..9] float arg1
+        // turnCmd / headPanCmd / headTiltCmd were previously never assigned
+        // anywhere, so half the advertised behaviour was unreachable.
         int sz = udp.parsePacket();
         if (sz > 0) {
-            uint8_t in[8];
+            uint8_t in[16];
             int n = udp.read(in, sizeof(in));
-            if (n > 0) {
+            if (n >= 2 && in[0] == 0xA5) {
                 hasRemote = true;
                 lastRemoteIP = udp.remoteIP();
                 lastRemotePort = udp.remotePort();
-                if (n >= 1 && in[0] <= 3) setSocialContext(in[0]);
+                float a0 = 0.0f, a1 = 0.0f;
+                if (n >= 10) { memcpy(&a0, in + 2, 4); memcpy(&a1, in + 6, 4); }
+                switch (in[1]) {
+                    case 1:  // drive: a0 = forward -1..1, a1 = turn -1..1
+                        speedCmd = clampf(a0, -1.0f, 1.0f);
+                        turnCmd  = clampf(a1, -1.0f, 1.0f);
+                        walkTimeSec = 0.0f;              // restart the soft-start ramp
+                        break;
+                    case 2:  // head: a0 = pan rad, a1 = tilt rad
+                        headPanCmd  = clampf(a0, JOINT_MIN[8], JOINT_MAX[8]);
+                        headTiltCmd = clampf(a1, JOINT_MIN[9], JOINT_MAX[9]);
+                        break;
+                    case 3:  // social context 0..3
+                        setSocialContext((int)a0);
+                        break;
+                    case 4:  // stop / clear commands
+                        speedCmd = 0.0f; turnCmd = 0.0f;
+                        headPanCmd = 0.0f; headTiltCmd = 0.0f;
+                        break;
+                    default: break;
+                }
             }
         }
     }

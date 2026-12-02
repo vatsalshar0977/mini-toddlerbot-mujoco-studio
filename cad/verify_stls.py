@@ -39,7 +39,7 @@ ENVELOPES = {
     "flat_foot_L": (70.0, 45.0, 21.0),
     "flat_foot_R": (70.0, 45.0, 21.0),
     "arm_link": (18.0, 18.0, 78.0),
-    "neck_pan": (24.0, 24.0, 18.0),
+    "neck_pan": (30.0, 30.0, 30.0),
     "head_shell": (48.0, 56.0, 44.0),
 }
 
@@ -187,7 +187,10 @@ def main() -> int:
         ("arm_link", (0, 0, 10), True, "wrist material"),
 
         ("neck_pan", (0, 0, 3), False, "pan horn pass-through"),
-        ("neck_pan", (0, 0, 12), False, "neck-tilt cradle void"),
+        ("neck_pan", (0, 0, 25), False, "tilt servo bed (open-top slot)"),
+        ("neck_pan", (5.5, 0, 12), True, "solid mast bridges disc to cradle"),
+        ("neck_pan", (13.9, 0, 16), False, "tilt tab M2 hole"),
+        
         ("neck_pan", (-8, 0, 9), False, "8mm cable chimney"),
 
         ("head_shell", (23, 0, 21), False, "OV2640 9.2mm lens bore"),

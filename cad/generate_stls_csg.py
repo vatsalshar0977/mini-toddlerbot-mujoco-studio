@@ -161,9 +161,10 @@ def build_torso_shell() -> Manifold:
     # drops through a 33.5 x 12.9 slot and its tabs land on the shelf top face
     # at z = 95 (the rim), with 2x M2 screws through the tab holes.
     body = cut(body, [
-        cube(MG_L + 10.5, MG_W + 0.5, 14.0, (0, 0, 89.0)),
-        cyl(M2_HOLE, 14.0, "z", (-EAR_CC / 2.0, 0, 89.0)),
-        cyl(M2_HOLE, 14.0, "z", (EAR_CC / 2.0, 0, 89.0)),
+        # 36 x 36 clearance for the enlarged 30 x 30 x 30 neck turret.
+        cube(36.0, 36.0, 14.0, (0, 0, 89.0)),
+        cyl(M2_HOLE, 14.0, "z", (-13.9, 0, 89.0)),
+        cyl(M2_HOLE, 14.0, "z", (13.9, 0, 89.0)),
         # Wire pass-through from the servo bay down into the electronics bay.
         cyl(8.0, 16.0, "z", (-15.0, 0, 82.0)),
     ])
@@ -263,35 +264,42 @@ def build_arm_link() -> Manifold:
 # 6. Neck pan turret - 24 x 24 x 18
 # --------------------------------------------------------------------------
 def build_neck_pan() -> Manifold:
-    # Pan disc (6 mm) + a solid 12 x 12 mast up to the tilt cradle. The mast is
-    # solid so the two discs cannot separate - an earlier version used a 14 mm
-    # lightening window that cut the turret into 5 loose islands.
+    """2-DOF neck turret: 30 x 30 x 30.
+
+    This used to be 24 x 24 x 18 and physically could not hold the tilt servo:
+    an MG90S lying on its side to put the shaft on Y needs 28.8 mm of width,
+    which does not fit in 24 mm. Two attempts to cut a seat into the small
+    turret split it into loose islands. Enlarging to 30 x 30 x 30 gives the
+    servo a real bed with 0.6 mm clearance plus a bolt-through tab pattern,
+    while keeping the pan disc and both tilt ears as one solid.
+
+    Stack inside the turret:
+      z  0.0 -  6.0   pan disc (24 dia) - sits on the torso neck ledge
+      z  6.0 - 18.0   mast, carries the pan horn bore
+      z 15.0 - 30.0   tilt cradle: open-top slot for the servo body
+    """
     disc = Manifold.cylinder(6.0, 12.0, 12.0, SEG, center=True).translate([0, 0, 3.0])
-    mast = cube(12.0, 12.0, 12.0, (0, 0, 6.0))
-    ears = chamfered_box(20, 24, 12, 6.0, ch=1.0)
-    body = add(add(disc, [mast]), [ears])
+    mast = cube(14.0, 14.0, 14.0, (0, 0, 11.0))
+    body = add(disc, [mast])
+
+    # Two tilt ears on +/-Y, bored for the horn (4.9) and the 683ZZ idler (7.05).
+    ears = chamfered_box(30.0, 30.0, 15.0, 15.0, ch=1.0)
+    body = add(body, [ears])
 
     cuts = [
-        # Pan horn pass-through on the vertical axis (4.9 mm, stays inside the mast).
-        cyl(HORN_BORE, 22.0, "z", (0, 0, 4.0)),
-        # NECK TILT (ch 9) - HONEST LIMITATION
-        # ------------------------------------
-        # This turret is a 24 x 24 x 18 mm pivot YOKE: both ears are bored on
-        # the Y axis (4.9 horn + 7.05 idler) so the head pivots correctly, but
-        # there is NO servo seat in it. An MG90S is 23 x 12.4 x 28.8 mm, and
-        # lying on its side to put the shaft on Y needs 28.8 mm of width - more
-        # than the 24 mm turret. Claude flagged this ("tilt has no obvious
-        # part") and was right; two earlier attempts to force a seat in both
-        # split the turret into loose islands.
-        # Options, in order of preference:
-        #   1. grow neck_pan to 30 x 30 x 30 (I can regenerate the whole stack)
-        #   2. carry the tilt servo in head_shell instead
-        #   3. leave ch 9 unplugged - headTiltCmd then does nothing
-        # (no seat recess - see the note below; a 26 mm recess bisects the
-        #  12 mm mast and splits the turret into two loose halves)
-        # Tilt horn bore through the +Y ear + 683ZZ idler bore on the -Y ear.
-        cyl(HORN_BORE, 26.0, "y", (0, 11.0, 12.0)),
-        cyl(IDLER_BORE, 26.0, "y", (0, -11.0, 12.0)),
+        # Pan horn pass-through on the vertical axis (inside the 14 mm mast).
+        cyl(HORN_BORE, 22.0, "z", (0, 0, 5.0)),
+        # Tilt servo BED: open-top slot from z=16 to z=30. Below z=16 the mast
+        # is solid, which is what keeps the turret as one printable piece.
+        cube(MG_L + 1.0, MG_W + 0.6, 15.0, (0, 0, 23.0)),
+        # ...and a 2 mm deep locating rebate so the servo body cannot slide.
+        cube(MG_L + 1.6, MG_W + 1.2, 2.0, (0, 0, 17.0)),
+        # Two M2 tab holes, drilled on Y through the ear walls.
+        cyl(M2_HOLE, 32.0, "y", (-EAR_CC / 2.0, 0, 16.0)),
+        cyl(M2_HOLE, 32.0, "y", (EAR_CC / 2.0, 0, 16.0)),
+        # Tilt horn bore through the +Y ear, 683ZZ idler bore on the -Y ear.
+        cyl(HORN_BORE, 34.0, "y", (0, 0, 22.0)),
+        cyl(IDLER_BORE, 34.0, "y", (0, 0, 22.0)),
         # Cable chimney through the pan disc, clear of the horn bore.
         cyl(6.0, 20.0, "z", (-8.5, 0, 4.0)),
     ]
@@ -388,7 +396,7 @@ def main() -> None:
         "flat_foot_L.stl": (foot_l, (70, 45, 21)),
         "flat_foot_R.stl": (mirror_y(foot_l), (70, 45, 21)),
         "arm_link.stl": (build_arm_link(), (18, 18, 78)),
-        "neck_pan.stl": (build_neck_pan(), (24, 24, 18)),
+        "neck_pan.stl": (build_neck_pan(), (30, 30, 30)),
         "head_shell.stl": (build_head_shell(), (48, 56, 44)),
     }
 

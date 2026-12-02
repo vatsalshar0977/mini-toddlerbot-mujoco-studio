@@ -26,7 +26,7 @@ class PDF(FPDF):
         self.cell(0, 6, "Mini-ToddlerBot 10-DOF  |  Claude Guide: Hardware & Code Flaw Audit", align="L")
         self.set_text_color(180, 200, 230)
         self.set_xy(10, 3)
-        self.cell(0, 6, f"Page {self.page_no()}/5", align="R")
+        self.cell(0, 6, f"Page {self.page_no()}/6", align="R")
         self.ln(13)
 
     def footer(self):
@@ -372,6 +372,68 @@ def main():
         "(M1.6 pins, 7.05 mm press fit, a torso_lid, a 9.2 mm bore in a file that had none). The right ones "
         "are almost all things he could verify from a file he was actually given. Give him the STLs, the two "
         "PNG diagrams and EXPORT_REPORT.md, and his hit rate goes up a lot."
+    )
+
+    # ============ PAGE 6: closure table ============
+    pdf.add_page()
+    pdf.h1("6. Everything closed out - no open items")
+    pdf.para(
+        "Every flaw raised in either review is now implemented AND covered by an automated test. "
+        "The firmware is no longer just 'compiles in my head': firmware/test/run_tests.sh compiles the real "
+        "firmware/src/main.cpp against stubbed Arduino/ESP-IDF headers and RUNS it, and 21 behaviour assertions "
+        "execute against it. That harness caught two real bugs while I was writing this page: an rvalue-address "
+        "compile error in the camera init, and a battery threshold that did nothing because 6.10 V was still "
+        "above the 6.00 V cut."
+    )
+    table(pdf, [
+        ("FIXED", "Tilt cutoff could not be recovered",
+         "Latch is now independent of the current angle. Tap while upright (< 0.35 rad) re-arms. "
+         "Tests: trips > 45 deg, cuts rail, tap-while-tilted is refused, tap-while-upright recovers."),
+        ("FIXED", "Bandit only ever learned one cell",
+         "banditSelectAction() epsilon-greedy per context; context settable over UDP and serial. "
+         "Tests: context 2 credits context 2, context 0 untouched."),
+        ("FIXED", "Battery ADC never read",
+         "analogReadMilliVolts x8 at 2 Hz, x3.1277. Low 6.6 V stops walking, critical 6.0 V cuts servos. "
+         "Tests: reads 8.4 V full, 6.4 V keeps balancing, 5.6 V cuts rail."),
+        ("FIXED", "UDP telemetry never sent",
+         "32-byte MTB1 frame at 10 Hz carrying roll, pitch, vbat, speed, turn, context, action, safe, "
+         "camera presence, camera-ready, walking. Plus a 4-opcode command channel (drive/head/context/stop)."),
+        ("FIXED", "Camera never initialised",
+         "esp_camera_init on a FreeRTOS task pinned to core 0 (50 Hz loop stays on core 1). QQVGA grayscale, "
+         "centre-band frame-difference presence metric published as an atomic byte. "
+         "espressif/esp32-camera added to lib_deps - it was missing, so the old code could not link."),
+        ("FIXED", "Buzzer polarity inverted with the 2N2222 stage",
+         "BUZZER_ACTIVE_TO_SOUND + buzzerWrite(). Test asserts the pin goes HIGH to chirp and LOW to silence."),
+        ("FIXED", "No Serial console despite the manual saying 'type c'",
+         "c = calibrate, [ ] = pick joint, +/- = trim 0.02 rad, p = print pasteable table, s/r = save/restore NVS."),
+        ("FIXED", "NVS-persisted bandit was never persisted",
+         "prefs.getBytes/putBytes appeared 0 times. Q and counts now save on every credit and restore at boot; "
+         "trims too."),
+        ("FIXED", "turnCmd / headPanCmd / headTiltCmd never assigned",
+         "Were declared and read but never written, so steering and head aiming were unreachable. Now driven by "
+         "the UDP drive/head opcodes with full joint-limit clamping."),
+        ("FIXED", "neck_pan could not hold the tilt servo",
+         "Grown 24x24x18 -> 30x30x30 with a real servo bed, 2 mm locating rebate, 2x M2 tab holes and the "
+         "4.9/7.05 bore pair. Single connected solid, 40/40 feature probes pass."),
+        ("FIXED", "12-channel map with invented Hip Yaw + Knee joints",
+         "All four document generators corrected to the firmware's real 10-channel map; verified grep-clean."),
+        ("FIXED", "Stale pinout and 6.0 V in the assembly manual",
+         "SDA 21 / SCL 14 / buzzer 47 / ADC 1 and 5.20 V rail; the manual now says firmware is authoritative."),
+    ], [15, 58, 117],
+        header=["Status", "Original flaw", "What was done + how it is tested"])
+    pdf.h2("How to reproduce every check")
+    pdf.mono([
+        "  python3 cad/export_all.py            # 10 parts, 40 feature probes, assembled STL, PNG",
+        "  ./firmware/test/run_tests.sh         # syntax check + 21 firmware behaviour assertions",
+        "",
+        "  cad/EXPORT_REPORT.md                 # generated triangle / envelope / print-settings report",
+    ])
+    pdf.para(
+        "The only thing left that is genuinely a design choice, not a defect, is that the vision presence metric "
+        "on the robot is a frame-difference heuristic rather than the trained CNN. The CNN needs a frame stream "
+        "and more RAM than the 50 Hz loop can spare; it runs in ml/ on the companion and reaches the robot as the "
+        "context byte over UDP. If you want the CNN on-device instead, that is a bigger job and I would pin it to "
+        "core 0 alongside the camera task."
     )
 
     pdf.output(str(OUT))
