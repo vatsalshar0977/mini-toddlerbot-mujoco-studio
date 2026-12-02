@@ -65,23 +65,24 @@ def main():
     mat_black = make_material("MAT_Matte_Black", "#181A1D", 0.58, 0.35, 0.05)
     mat_red = make_material("MAT_Crimson_Red", "#B0121B", 0.42, 0.45, 0.15)
 
-    # Exact 15-part assembly (mm -> m)
+    # Assembled stack-up, mm -> m, matching cad/merge_assembled_stl.py.
+    # foot 0-21, thigh 21-94, hip 94-116, torso 116-211, neck 211-241,
+    # head 241-285 (neck_pan grew to 30 mm tall, so +12 vs the old 273).
+    # Only the 10 real CSG parts exist; the previous version of this file
+    # referenced torso_lid / shoulder_cap / head_visor_body / head_top_cap,
+    # none of which exist in cad/stl/.
     parts = [
-        ("torso_shell.stl",     "torso_shell",     (0, 90, 180),  (0, 0, 98),      mat_black, None),
-        ("torso_lid.stl",       "torso_lid",       (0, -90, 180), (-32.5, 0, 98),  mat_black, "torso_shell"),
-        ("hip_bracket_L.stl",   "hip_bracket_L",   (0, 0, 0),     (0, 26, 76),     mat_red,   "torso_shell"),
-        ("hip_bracket_R.stl",   "hip_bracket_R",   (0, 0, 0),     (0, -26, 76),    mat_red,   "torso_shell"),
-        ("thigh_link_L.stl",    "thigh_link_L",    (0, 90, 0),    (0, 26, 27),     mat_black, "hip_bracket_L"),
-        ("thigh_link_R.stl",    "thigh_link_R",    (0, 90, 0),    (0, -26, 27),    mat_black, "hip_bracket_R"),
-        ("flat_foot_L.stl",     "flat_foot_L",     (0, 0, 0),     (0, 26, 0),      mat_red,   "thigh_link_L"),
-        ("flat_foot_R.stl",     "flat_foot_R",     (0, 0, 0),     (0, -26, 0),     mat_red,   "thigh_link_R"),
-        ("arm_link.stl",        "arm_link_L",      (-90, 0, 0),   (0, 45, 165),    mat_black, "torso_shell"),
-        ("arm_link.stl",        "arm_link_R",      (-90, 0, 180), (0, -45, 165),   mat_black, "torso_shell"),
-        ("shoulder_cap.stl",    "shoulder_cap_L",  (90, 0, 0),    (0, 45, 165),    mat_red,   "torso_shell"),
-        ("shoulder_cap.stl",    "shoulder_cap_R",  (90, 0, 180),  (0, -45, 165),   mat_red,   "torso_shell"),
-        ("neck_pan.stl",        "neck_pan",        (0, 0, 0),     (0, 0, 193),     mat_black, "torso_shell"),
-        ("head_visor_body.stl", "head_visor_body", (0, 0, 0),     (0, 0, 200),     mat_black, "neck_pan"),
-        ("head_top_cap.stl",    "head_top_cap",    (180, 0, 0),   (0, 0, 238),     mat_red,   "head_visor_body"),
+        ("torso_shell.stl",   "torso_shell",   (0, 0, 0), (0, 0, 116),  mat_black, None),
+        ("neck_pan.stl",      "neck_pan",      (0, 0, 0), (0, 0, 211),  mat_black, "torso_shell"),
+        ("head_shell.stl",    "head_shell",    (0, 0, 0), (0, 0, 241),  mat_red,   "neck_pan"),
+        ("hip_bracket_L.stl", "hip_bracket_L", (0, 0, 0), (0,  26, 94), mat_red,   "torso_shell"),
+        ("hip_bracket_R.stl", "hip_bracket_R", (0, 0, 0), (0, -26, 94), mat_red,   "torso_shell"),
+        ("thigh_link_L.stl",  "thigh_link_L",  (0, 0, 0), (0,  26, 21), mat_black, "hip_bracket_L"),
+        ("thigh_link_R.stl",  "thigh_link_R",  (0, 0, 0), (0, -26, 21), mat_black, "hip_bracket_R"),
+        ("flat_foot_L.stl",   "flat_foot_L",   (0, 0, 0), (0,  26,  0), mat_black, "thigh_link_L"),
+        ("flat_foot_R.stl",   "flat_foot_R",   (0, 0, 0), (0, -26,  0), mat_black, "thigh_link_R"),
+        ("arm_link.stl",      "arm_link_L",    (0, 0, 0), (0,  44, 133), mat_black, "torso_shell"),
+        ("arm_link.stl",      "arm_link_R",    (0, 0, 0), (0, -44, 133), mat_black, "torso_shell"),
     ]
 
     objs = {}

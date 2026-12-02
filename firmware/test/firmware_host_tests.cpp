@@ -13,6 +13,9 @@ SerialT Serial;
 TwoWire Wire;
 WiFiT WiFi;
 EspT ESP;
+int g_udp_writes = 0;
+unsigned char g_udp_buf[256] = {0};
+int g_udp_len = 0;
 int g_cam_init_result = 0;
 float g_acc_x = 0, g_acc_y = 0, g_acc_z = 9.81;
 
@@ -115,6 +118,26 @@ int main() {
   g_serial_out.clear();
   g_serial_in.push_back('p'); tick();
   CHECK(g_serial_out.find("SERVO_TRIM") != std::string::npos, "'p' prints a pasteable trim table");
+
+  // ---------- 7. JSON COMMAND PATH (what studio/wifi_bridge.py sends) ----------
+  printf("\n[7] JSON command path\n");
+  struct { const char* js; float sp, tn, pn, tl; } cases[] = {
+      {"{\"speed\":0.5,\"turn\":-0.2,\"pan\":0.3,\"tilt\":0.1,\"ctx\":2}", 0.5f, -0.2f, 0.3f, 0.1f},
+      {"{\"speed\":0.85,\"turn\":0.35,\"pan\":0.5,\"tilt\":0.1,\"ctx\":3}", 0.85f, 0.35f, 0.5f, 0.1f},
+      {"{\"speed\":1.0,\"turn\":-1.0,\"pan\":0,\"tilt\":0,\"ctx\":0}", 1.0f, -1.0f, 0.0f, 0.0f},
+  };
+  for (auto& c : cases) {
+      speedCmd = turnCmd = headPanCmd = headTiltCmd = 0; activeContext = 3;
+      applyJsonCommand(c.js);
+      bool ok = fabsf(speedCmd - c.sp) < 0.02f && fabsf(turnCmd - c.tn) < 0.02f &&
+                fabsf(headPanCmd - c.pn) < 0.02f && fabsf(headTiltCmd - c.tl) < 0.02f;
+      CHECK(ok, c.js);
+  }
+  speedCmd = turnCmd = 0;
+  applyJsonCommand("{\"speed\":5.0,\"turn\":-9.0}");
+  CHECK(speedCmd <= 1.0f && turnCmd >= -1.0f, "JSON values are clamped to joint limits");
+  applyJsonCommand("{\"stop\":1}");
+  CHECK(speedCmd == 0.0f && turnCmd == 0.0f, "'stop' zeroes all commands");
 
   printf("\n%s  (%d failure%s)\n", failures == 0 ? "ALL BEHAVIOUR TESTS PASSED" : "SOME TESTS FAILED",
          failures, failures == 1 ? "" : "s");

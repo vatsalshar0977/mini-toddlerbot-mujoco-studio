@@ -9,6 +9,7 @@
 #define HIGH 1
 #define LOW 0
 #define INPUT 0
+#define INPUT_PULLUP 2
 #define OUTPUT 1
 #define LEDC_CHANNEL_0 0
 #define LEDC_TIMER_0 0

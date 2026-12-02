@@ -1,6 +1,6 @@
 # Mini-ToddlerBot - CAD Export Report
 
-Generated 2026-12-02 17:04:43 by `cad/export_all.py`.
+Generated 2026-12-02 17:21:23 by `cad/export_all.py`.
 
 Source of truth: **`cad/generate_stls_csg.py`**. Do not hand-edit the STLs.
 

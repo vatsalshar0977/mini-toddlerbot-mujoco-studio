@@ -205,6 +205,36 @@ void triggerBuzzerNonBlocking(unsigned long ms = 45) {
     buzzerOffMs = millis() + ms;
 }
 
+// ---------------------- Minimal JSON command parser ----------------------
+// Deliberately tiny: the only inbound JSON is a flat object of numbers, so a
+// full JSON library would be hundreds of KB for no benefit. Returns the value
+// of "key" or def if absent.
+static float jsonNumber(const char* buf, const char* key, float def) {
+    const char* p = strstr(buf, key);
+    if (!p) return def;
+    p += strlen(key);
+    while (*p == '"' || *p == ':' || *p == ' ') ++p;
+    return strtof(p, nullptr);
+}
+
+static void applyJsonCommand(const char* buf) {
+    if (strstr(buf, "\"speed\"")) {
+        const float v = jsonNumber(buf, "\"speed\"", 0.0f);
+        speedCmd = clampf(v, -1.0f, 1.0f);
+        walkTimeSec = 0.0f;                       // restart soft-start ramp
+    }
+    if (strstr(buf, "\"turn\""))
+        turnCmd = clampf(jsonNumber(buf, "\"turn\"", 0.0f), -1.0f, 1.0f);
+    if (strstr(buf, "\"pan\""))
+        headPanCmd = clampf(jsonNumber(buf, "\"pan\"", 0.0f), JOINT_MIN[8], JOINT_MAX[8]);
+    if (strstr(buf, "\"tilt\""))
+        headTiltCmd = clampf(jsonNumber(buf, "\"tilt\"", 0.0f), JOINT_MIN[9], JOINT_MAX[9]);
+    if (strstr(buf, "\"ctx\""))
+        setSocialContext((int)jsonNumber(buf, "\"ctx\"", 3.0f));
+    if (strstr(buf, "\"stop\""))
+        speedCmd = 0.0f, turnCmd = 0.0f, headPanCmd = 0.0f, headTiltCmd = 0.0f;
+}
+
 // ---------------------- Bandit NVS persistence ----------------------
 // prefs.get/prefs.put appeared 0 times even though the header comment claimed
 // "NVS-persisted Contextual Bandit" - every reboot threw the learned Q-table
@@ -302,7 +332,7 @@ void runPolicyMLP(const float obs[POLICY_OBS_DIM], float outAct[POLICY_ACT_DIM])
 void setup() {
     pinMode(PCA9685_OE_PIN, OUTPUT);
     setServosPower(false);
-    pinMode(HEAD_TOUCH_PIN, INPUT);
+    pinMode(HEAD_TOUCH_PIN, INPUT_PULLUP);   // works for push-pull AND open-drain TTP223
     pinMode(BUZZER_PIN, OUTPUT);
     buzzerWrite(false);
 
@@ -582,7 +612,11 @@ void loop() {
         lastTxMs = millis();
         if (udp.beginPacket(lastRemoteIP, lastRemotePort)) {
             uint8_t f[32];
-            uint32_t magic = 0x31504254UL;  // "MTB1" little-endian
+            // "MTB1" written as ASCII bytes. A uint32_t literal of 0x31504254
+            // looks right but packs as 'T','B','P','1' on little-endian, so
+            // the bridge's magic check would never match.
+            uint32_t magic;
+            memcpy(&magic, "MTB1", 4);
             memcpy(f + 0, &magic, 4);
             memcpy(f + 4, &rollRad, 4);
             memcpy(f + 8, &pitchRad, 4);
@@ -599,17 +633,24 @@ void loop() {
             udp.write(f, 32);
             udp.endPacket();
         }
-        // Inbound command frame from studio/wifi_bridge.py or a phone:
-        //   [0]     magic 0xA5
-        //   [1]     opcode: 1=drive 2=head 3=context 4=calibrate-off
-        //   [2..5]  float arg0      [6..9] float arg1
-        // turnCmd / headPanCmd / headTiltCmd were previously never assigned
-        // anywhere, so half the advertised behaviour was unreachable.
+        // Inbound command frame. TWO encodings are accepted so that
+        // studio/wifi_bridge.py (which speaks JSON) and a phone app (which may
+        // speak binary) both work:
+        //   binary: [0]=0xA5 [1]=opcode [2..5]=float arg0 [6..9]=float arg1
+        //   JSON  : {"speed":0..1,"turn":-1..1,"pan":rad,"tilt":rad,"ctx":0..3}
+        // The outbound frame is still the packed MTB1 struct; the bridge parses
+        // that explicitly rather than guessing.
         int sz = udp.parsePacket();
         if (sz > 0) {
-            uint8_t in[16];
-            int n = udp.read(in, sizeof(in));
-            if (n >= 2 && in[0] == 0xA5) {
+            uint8_t in[192];
+            int n = udp.read(in, sizeof(in) - 1);
+            if (n > 0 && in[0] == '{') {
+                in[n] = 0;
+                hasRemote = true;
+                lastRemoteIP = udp.remoteIP();
+                lastRemotePort = udp.remotePort();
+                applyJsonCommand(reinterpret_cast<const char*>(in));
+            } else if (n >= 2 && in[0] == 0xA5) {
                 hasRemote = true;
                 lastRemoteIP = udp.remoteIP();
                 lastRemotePort = udp.remotePort();
