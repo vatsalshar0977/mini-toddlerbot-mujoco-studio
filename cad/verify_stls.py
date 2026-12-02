@@ -187,7 +187,7 @@ def main() -> int:
         ("arm_link", (0, 0, 10), True, "wrist material"),
 
         ("neck_pan", (0, 0, 3), False, "pan horn pass-through"),
-        ("neck_pan", (0, 0, 12), False, "neck-tilt MG90S pocket"),
+        ("neck_pan", (0, 0, 12), False, "neck-tilt cradle void"),
         ("neck_pan", (-8, 0, 9), False, "8mm cable chimney"),
 
         ("head_shell", (23, 0, 21), False, "OV2640 9.2mm lens bore"),

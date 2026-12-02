@@ -97,9 +97,9 @@ def build_pdf():
     pdf.ln(5)
     pdf.section_title("2. PCA9685 10-DOF Servo Channel Mapping")
     ch_rows = [
-        ("Ch 0: L Hip Yaw", "Ch 1: L Hip Roll", "Ch 2: L Hip Pitch", "Ch 3: L Knee", "Ch 4: L Ankle"),
-        ("Ch 5: R Hip Yaw", "Ch 6: R Hip Roll", "Ch 7: R Hip Pitch", "Ch 8: R Knee", "Ch 9: R Ankle"),
-        ("Ch 10: L Arm", "Ch 11: R Arm", "Ch 12-15: Spare", "", ""),
+        ("Ch 0: L Hip Roll", "Ch 1: L Hip Pitch", "Ch 2: L Ankle", "Ch 3: R Hip Roll", "Ch 4: R Hip Pitch"),
+        ("Ch 5: R Ankle", "Ch 6: L Arm", "Ch 7: R Arm", "Ch 8: Head Pan", "Ch 9: Head Tilt"),
+        ("Ch 10-15: SPARE / UNUSED (firmware drives 10 servos only)", "", ""),
     ]
     pdf.set_font("Helvetica", "", 8.5)
     for row in ch_rows:

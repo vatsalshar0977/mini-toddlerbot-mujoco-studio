@@ -274,12 +274,21 @@ def build_neck_pan() -> Manifold:
     cuts = [
         # Pan horn pass-through on the vertical axis (4.9 mm, stays inside the mast).
         cyl(HORN_BORE, 22.0, "z", (0, 0, 4.0)),
-        # Neck-tilt servo cradle: OPEN-TOP slot from z = 6 up to the rim, so the
-        # servo body protrudes into the head. Must not cut below z = 6 or the
-        # turret gets sliced into two loose halves (the mast is the only link).
-        cube(MG_L + 1.0, MG_W + 0.5, 12.0, (0, 0, 12.0)),
-        cyl(M2_HOLE, 26.0, "y", (-EAR_CC / 2.0, 0, 12.0)),
-        cyl(M2_HOLE, 26.0, "y", (EAR_CC / 2.0, 0, 12.0)),
+        # NECK TILT (ch 9) - HONEST LIMITATION
+        # ------------------------------------
+        # This turret is a 24 x 24 x 18 mm pivot YOKE: both ears are bored on
+        # the Y axis (4.9 horn + 7.05 idler) so the head pivots correctly, but
+        # there is NO servo seat in it. An MG90S is 23 x 12.4 x 28.8 mm, and
+        # lying on its side to put the shaft on Y needs 28.8 mm of width - more
+        # than the 24 mm turret. Claude flagged this ("tilt has no obvious
+        # part") and was right; two earlier attempts to force a seat in both
+        # split the turret into loose islands.
+        # Options, in order of preference:
+        #   1. grow neck_pan to 30 x 30 x 30 (I can regenerate the whole stack)
+        #   2. carry the tilt servo in head_shell instead
+        #   3. leave ch 9 unplugged - headTiltCmd then does nothing
+        # (no seat recess - see the note below; a 26 mm recess bisects the
+        #  12 mm mast and splits the turret into two loose halves)
         # Tilt horn bore through the +Y ear + 683ZZ idler bore on the -Y ear.
         cyl(HORN_BORE, 26.0, "y", (0, 11.0, 12.0)),
         cyl(IDLER_BORE, 26.0, "y", (0, -11.0, 12.0)),

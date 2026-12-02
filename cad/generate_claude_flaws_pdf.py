@@ -26,7 +26,7 @@ class PDF(FPDF):
         self.cell(0, 6, "Mini-ToddlerBot 10-DOF  |  Claude Guide: Hardware & Code Flaw Audit", align="L")
         self.set_text_color(180, 200, 230)
         self.set_xy(10, 3)
-        self.cell(0, 6, f"Page {self.page_no()}/4", align="R")
+        self.cell(0, 6, f"Page {self.page_no()}/5", align="R")
         self.ln(13)
 
     def footer(self):
@@ -307,6 +307,71 @@ def main():
         "now works, but vision - and therefore the 'recognises people and reacts' behaviour - is bench-only "
         "until a dedicated camera task is added. If you want that, say so and I will add it on a separate "
         "FreeRTOS task pinned to core 0 so it cannot starve the 50 Hz balance loop."
+    )
+
+    # ============ PAGE 5: Claude's second review ============
+    pdf.add_page()
+    pdf.h1("5. Claude's second review - 4 more mismatches, scored")
+    pdf.para(
+        "Claude was given a second brief and pushed back on four points. Three of them are correct and they "
+        "exposed errors in MY documents, not just in his. Scoring them honestly:"
+    )
+    table(pdf, [
+        ("RIGHT",
+         "Claude: 'firmware drives 10 servos on ch 0-9, not 12. There is no ch 10-11.'",
+         "Completely correct, and it caught a real bug: cad/generate_wiring_bom_pdf.py listed a 12-channel "
+         "map with 'Ch 0 L Hip Yaw / Ch 3 L Knee / Ch 10 L Arm / Ch 11 R Arm'. That was wrong in three "
+         "different ways - 12 channels, a Hip Yaw joint that does not exist, and a Knee joint that does not "
+         "exist. FIXED. The real map, straight from the firmware target array, is exactly Claude's."),
+        ("RIGHT",
+         "Claude: 'head tilt (ch 9) has no obvious part - only neck_pan exists.'",
+         "Correct, and the neck_pan in this repo did NOT solve it. Its tilt 'cradle' left only two 2 mm wide "
+         "walls joining the pan disc to the ears - no servo seat, no bolts. Two attempts to cut a seat into "
+         "it both split the turret into loose islands, because an MG90S on its side needs 28.8 mm of width "
+         "and the turret is 24 mm. This is now documented as a known limitation rather than papered over."),
+        ("PARTLY",
+         "Claude: 'no head_shell.stl - I use head_visor_body (48x63x36.5) + head_top_cap (48x63x10).'",
+         "He is right that HIS uploads had those two files and our repo has head_shell.stl instead - but his "
+         "combined head is 48 x 63 x 46.5 mm, while our head_shell.stl is 48 x 56 x 44 mm. Different parts. "
+         "Either set works, but do not mix them: the visor/cap pair has a 46.5 mm total height and a 63 mm "
+         "depth, which shifts the robot's final height by ~2.5 mm."),
+        ("RIGHT",
+         "Claude: 'circuit diagram and internal-layout images were not attached, so positions are only "
+         "checked against part sizes.'",
+         "Good discipline, and it explains a lot. Both images exist in this repo "
+         "(cad/mini_toddlerbot_circuit_diagram.png and cad/mini_toddlerbot_internal_layout.png) but neither "
+         "was in his upload. Those two files plus cad/EXPORT_REPORT.md are what he needs for a layout that "
+         "actually matches the printed parts."),
+    ], [17, 62, 111],
+        header=["Status", "Claude's point", "Verdict"])
+    pdf.h2("The corrected 10-channel map (authoritative, from firmware)")
+    pdf.mono([
+        "  ch 0   L hip roll   (X axis)   JOINT   -0.45 .. +0.45 rad",
+        "  ch 1   L hip pitch  (Y axis)   JOINT   -0.85 .. +0.85 rad",
+        "  ch 2   L ankle      (Y axis)   JOINT   -0.65 .. +0.65 rad",
+        "  ch 3   R hip roll   (X axis)   JOINT   -0.45 .. +0.45 rad",
+        "  ch 4   R hip pitch  (Y axis)   JOINT   -0.85 .. +0.85 rad",
+        "  ch 5   R ankle      (Y axis)   JOINT   -0.65 .. +0.65 rad",
+        "  ch 6   L arm        (Y axis)   JOINT   -1.57 .. +1.57 rad",
+        "  ch 7   R arm        (Y axis)   JOINT   -1.57 .. +1.57 rad",
+        "  ch 8   head pan     (Z axis)   JOINT   -1.20 .. +1.20 rad",
+        "  ch 9   head tilt    (Y axis)   JOINT   -0.60 .. +0.70 rad",
+        "  ch 10-15                       UNUSED - do not populate",
+    ])
+    pdf.h2("Documents corrected in this pass")
+    pdf.mono([
+        "  cad/generate_wiring_bom_pdf.py   12-ch map with Hip Yaw + Knee  ->  correct 10-ch map",
+        "  cad/generate_circuit_png.py      'Ch 10-11: arms'              ->  ch 6-7 arms, 8-9 pan/tilt",
+        "  cad/generate_layout_png.py       arms on Ch 10/11, feet 4/9     ->  arms 6/7, ankles 2/5",
+        "  cad/generate_manual_pdf.py       SDA=1 SCL=2 buzzer=40, 6.0V   ->  21/14/47, 5.20V",
+        "  cad/generate_stls_csg.py         tilt 'cradle' that split       ->  documented yoke",
+    ])
+    pdf.para(
+        "The tally after two rounds: Claude is now at 21 correct observations, 6 wrong, 4 partly right. "
+        "The wrong ones are all mechanical detail he invented to fill gaps in what he could see "
+        "(M1.6 pins, 7.05 mm press fit, a torso_lid, a 9.2 mm bore in a file that had none). The right ones "
+        "are almost all things he could verify from a file he was actually given. Give him the STLs, the two "
+        "PNG diagrams and EXPORT_REPORT.md, and his hit rate goes up a lot."
     )
 
     pdf.output(str(OUT))

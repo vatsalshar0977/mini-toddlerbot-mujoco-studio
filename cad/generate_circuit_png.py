@@ -125,8 +125,8 @@ def main():
         "VCC = 3.3V (NEVER 5V!)   |   V+ = 5.20V (Buck #2)",
         "SDA = GPIO 21   |   SCL = GPIO 14",
         "/OE = GPIO 42 (+10k pull-up to 3.3V)",
-        "Ch 0-4: Left Leg (Hip Yaw/Roll/Pitch, Knee, Ankle)",
-        "Ch 5-9: Right Leg  |  Ch 10-11: L/R Arms (10x MG90S)",
+        "Ch 0-2: L leg (hip roll / hip pitch / ankle)",
+        "Ch 3-5: R leg  |  Ch 6-7: L/R arm  |  Ch 8-9: pan / tilt",
     ], fill=(238, 242, 255))
 
     draw_box(draw, 1220, 330, 520, 130, "MPU-6050 6-Axis IMU (I2C: 0x68)", [

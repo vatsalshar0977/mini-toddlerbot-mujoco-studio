@@ -57,15 +57,15 @@ def main():
     draw.rectangle([90, 295, 350, 535], fill=(230, 236, 245), outline=(40, 50, 70), width=3)
     box(draw, 155, 350, 130, 65, "0.96\" OLED\n(26x14mm Window)", (25, 35, 65), text_col=(120, 220, 255), font_size=13)
     # Arms
-    box(draw, 35, 305, 50, 165, "L Arm\nMG90S\n(Ch 10)", (255, 235, 210), font_size=12)
-    box(draw, 355, 305, 50, 165, "R Arm\nMG90S\n(Ch 11)", (255, 235, 210), font_size=12)
+    box(draw, 35, 305, 50, 165, "L Arm\nMG90S\n(Ch 6)", (255, 235, 210), font_size=12)
+    box(draw, 355, 305, 50, 165, "R Arm\nMG90S\n(Ch 7)", (255, 235, 210), font_size=12)
     # Legs
     box(draw, 110, 535, 85, 70, "L Hip\nCh 0,1", (220, 245, 225), font_size=12)
-    box(draw, 245, 535, 85, 70, "R Hip\nCh 5,6", (220, 245, 225), font_size=12)
-    box(draw, 115, 605, 75, 130, "L Thigh\nCh 2,3", (220, 245, 225), font_size=12)
-    box(draw, 250, 605, 75, 130, "R Thigh\nCh 7,8", (220, 245, 225), font_size=12)
-    box(draw, 100, 735, 105, 45, "L Foot (Ch 4)", (210, 230, 250), font_size=12)
-    box(draw, 235, 735, 105, 45, "R Foot (Ch 9)", (210, 230, 250), font_size=12)
+    box(draw, 245, 535, 85, 70, "R Hip\nCh 3,4", (220, 245, 225), font_size=12)
+    box(draw, 115, 605, 75, 130, "L Ankle\nCh 2", (220, 245, 225), font_size=12)
+    box(draw, 250, 605, 75, 130, "R Ankle\nCh 5", (220, 245, 225), font_size=12)
+    box(draw, 100, 735, 105, 45, "L Foot (Ch 2)", (210, 230, 250), font_size=12)
+    box(draw, 235, 735, 105, 45, "R Foot (Ch 5)", (210, 230, 250), font_size=12)
 
     # ================= VIEW 2: SIDE CUTAWAY =================
     draw.text((660, 95), "2. SIDE CUTAWAY (INTERNAL)", fill=(20, 50, 100), font=f_sec)
@@ -106,7 +106,7 @@ def main():
     tips = (
         "1. Run 4 wires (3.3V, GND, SDA-21, SCL-14) + 1 wire (Touch-41) down through the neck_pan.stl center hole from Head to Torso.\n"
         "2. Keep MPU-6050 flat and rigid on the z=44mm tray so roll/pitch match the 50 Hz balance controller.\n"
-        "3. Plug all 10 MG90S servo cables into PCA9685 Ch 0-11 along the back wall before closing the torso."
+        "3. Plug all 10 MG90S servo cables into PCA9685 Ch 0-9 only (ch 10-15 are unused) before closing the torso."
     )
     draw.text((65, 868), tips, fill=(25, 30, 40), font=get_font(15, bold=False))
 
