@@ -209,6 +209,36 @@ def main() -> int:
             failures.append(f"{part} @ {pt}: {desc} expected {'solid' if want else 'open'}")
             print(f"  FAIL  {part:15s} {desc:38s} expected={'solid' if want else 'open'} got={'solid' if got else 'open'}")
 
+    # ---- 3. will an actual MG90S body fit in each pocket? ----------------
+    print()
+    print("=" * 74)
+    print("3. SERVO FIT  (MG90S body 23.0 x 12.4 x 28.8 mm, 8-corner clearance)")
+    print("=" * 74)
+
+    # (part, centre of the servo body, which part box it lives in)
+    servo_sites = [
+        ("torso_shell",   "L hip-roll",  (-10.0, 43.5, 14.0)),
+        ("torso_shell",   "R hip-roll",  (-10.0, -43.5, 14.0)),
+        ("hip_bracket_L", "hip-pitch",   (0.0, 0.0, 11.0)),
+        ("thigh_link_L",  "ankle-pitch", (0.0, 0.0, 14.6)),
+        ("arm_link",      "shoulder",    (0.0, 0.0, 56.0)),
+        ("neck_pan",      "neck-tilt",   (0.0, 0.0, 20.0)),
+    ]
+    hx, hy, hz = 23.0 / 2 - 0.3, 12.4 / 2 - 0.3, 28.8 / 2 - 0.3
+    for part, joint, (cx, cy, cz) in servo_sites:
+        m = solids[part]
+        blocked = 0
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    if solid_at(m, (cx + sx * hx, cy + sy * hy, cz + sz * hz), r=0.35):
+                        blocked += 1
+        if blocked == 0:
+            print(f"  ok    {part:15s} {joint:12s} full body clears")
+        else:
+            failures.append(f"{part} {joint}: {blocked}/8 servo corners blocked")
+            print(f"  FAIL  {part:15s} {joint:12s} {blocked}/8 corners blocked")
+
     print()
     if failures:
         print(f"RESULT: {len(failures)} FAILURE(S)")

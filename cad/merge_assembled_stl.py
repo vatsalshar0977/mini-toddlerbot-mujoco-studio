@@ -79,14 +79,22 @@ def write_binary_stl(path: Path, tris: List[Tri]) -> None:
             f.write(struct.pack("<12fH", *n, *v1, *v2, *v3, 0))
 
 
+def height_of(tris: List[Tri]) -> float:
+    zs = [v[2] for t in tris for v in t]
+    return max(zs) - min(zs)
+
+
 def main() -> None:
-    # Verified stack-up with the CSG parts (mm, bed-origin -> assembled).
-    # foot 0-21, thigh 21-94, hip drop 94-116, torso 116-211,
-    # neck 211-229, head 229-273.
+    # Verified stack-up (mm, bed origin -> assembled), read from the actual
+    # part heights so it cannot silently drift again:
+    #   foot 21 + thigh 73 + hip drop 22 + torso 95 + neck 30 + head 44
+    #   = 0..21, 21..94, 94..116, 116..211, 211..241, 241..285
+    # This used to place the head at 229 (the OLD 18 mm neck_pan), which
+    # buried the head 12 mm inside the enlarged turret.
     parts = [
         ("torso_shell.stl",     (0, 0, 0),   (0, 0, 116)),
         ("neck_pan.stl",        (0, 0, 0),   (0, 0, 211)),
-        ("head_shell.stl",      (0, 0, 0),   (0, 0, 229)),
+        ("head_shell.stl",      (0, 0, 0),   (0, 0, 241)),
         ("hip_bracket_L.stl",   (0, 0, 0),   (0, 26, 94)),
         ("hip_bracket_R.stl",   (0, 0, 0),   (0, -26, 94)),
         ("thigh_link_L.stl",    (0, 0, 0),   (0, 26, 21)),
@@ -107,6 +115,20 @@ def main() -> None:
         tris = read_binary_stl(p)
         all_tris.extend(transform_tris(tris, rot, loc))
         used += 1
+
+    # Sanity: the 6 stack parts must tile the height with no gap or overlap.
+    stack = ["flat_foot_L.stl", "thigh_link_L.stl", "hip_bracket_L.stl",
+             "torso_shell.stl", "neck_pan.stl", "head_shell.stl"]
+    placed = {name: [loc[2], loc[2] + height_of(read_binary_stl(STL_DIR / name))]
+              for name, _rot, loc in parts if name in stack}
+    ordered = [placed[n] for n in stack]
+    for (lo_a, hi_a), (lo_b, _hi_b), name in zip(ordered, ordered[1:], stack[1:]):
+        if abs(hi_a - lo_b) > 0.01:
+            raise SystemExit(
+                f"stack-up broken: {name} starts at {lo_b:.1f} but the part below ends at {hi_a:.1f}"
+            )
+    print(f"  stack verified: {ordered[0][0]:.0f} -> {ordered[-1][1]:.0f} mm "
+          f"({ordered[-1][1] - ordered[0][0]:.0f} mm tall)")
 
     write_binary_stl(OUT_STL, all_tris)
     print(f"Generated {OUT_STL} from {used} parts ({len(all_tris)} triangles, {OUT_STL.stat().st_size} bytes)")

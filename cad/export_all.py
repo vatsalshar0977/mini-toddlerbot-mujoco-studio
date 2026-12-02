@@ -93,7 +93,7 @@ def main() -> int:
         if not run("1/4 generate CSG STLs", gen.main):
             return 1
 
-    if not run("2/4 verify manifold + feature probes", ver.main):
+    if not run("2/4 verify manifold + features + servo fit", ver.main):
         return 1
 
     if not args.verify:

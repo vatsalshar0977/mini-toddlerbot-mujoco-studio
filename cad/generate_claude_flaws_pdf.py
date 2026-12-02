@@ -153,7 +153,7 @@ def main():
         "  10/10 parts: manifold status NoError, 1 connected island, positive volume",
         "  38/38 functional feature probes PASS",
         "  10/10 envelopes within 0.6 mm of the documented sizes",
-        "  assembled robot: 70 mm wide x 106 mm deep x 273 mm tall",
+        "  assembled robot: 70 mm wide x 106 mm deep x 285 mm tall",
         "  regenerate + verify + assemble + render: 0.8 s",
     ])
 
@@ -296,10 +296,11 @@ def main():
     ])
     pdf.h2("Height, finally honest")
     pdf.para(
-        "The assembled STL now measures 273 mm tall (foot sole to head crown), 70 mm wide and 106 mm deep. "
-        "That supersedes both my earlier 238 mm claim and Claude's 238 mm figure - both were derived from "
-        "head_visor_body + head_top_cap which do not exist. The 273 mm figure comes from the actual merged "
-        "geometry: 21 mm foot + 73 mm thigh + 22 mm hip drop + 95 mm torso + 18 mm neck + 44 mm head = 273 mm."
+        "The assembled STL measures 285 mm tall (foot sole to head crown), 70 mm wide and 106 mm deep. "
+        "That supersedes my earlier 238 mm and 273 mm claims and Claude's 238 mm figure - those came from a "
+        "18 mm neck_pan and from head_visor_body + head_top_cap. The current figure is read from the merged "
+        "geometry: 21 foot + 73 thigh + 22 hip drop + 95 torso + 30 neck + 44 head = 285 mm, and "
+        "cad/merge_assembled_stl.py now FAILS if the stack ever stops being contiguous."
     )
     pdf.h2("Open item, stated plainly")
     pdf.para(

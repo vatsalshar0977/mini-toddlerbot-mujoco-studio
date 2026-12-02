@@ -204,8 +204,12 @@ def build_thigh_link_l() -> Manifold:
     cuts = [
         # Hip-pitch horn bore at the top: 4.9 mm through the +Y face.
         cyl(HORN_BORE, 34.0, "y", (0, 0, 64.0)),
-        # Ankle servo pocket at the base, opening downward.
-        mg90s_pocket().translate([0, 0, 12.0]),
+        # Ankle servo pocket: the body is 28.8 mm tall, so a pocket centred at
+        # z=12 only cleared 24 mm and the servo's top corners fouled solid
+        # material at z=28. Centred at z=14.6 it clears the full body, and the
+        # 4 mm that protrudes below the base is correct - that is where the
+        # ankle horn mates with the foot clevis.
+        mg90s_pocket().translate([0, 0, 14.6]),
         # 683ZZ idler bore coaxial with the ankle on the -Y side.
         cyl(IDLER_BORE, 34.0, "y", (0, 0, 12.0)),
         # Cable chimney: 5 x 8 mm, running the full height.
