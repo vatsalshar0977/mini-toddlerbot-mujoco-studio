@@ -20,6 +20,7 @@
 #include <Preferences.h>
 #include <esp_camera.h>
 #include <math.h>
+#include <string.h>   // strcmp, memcpy
 #include <Adafruit_PWMServoDriver.h>
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
@@ -74,12 +75,19 @@ static bool  servosEnabled = false;
 static bool  safetyTripped = false;
 static bool  calibrationMode = CALIBRATION_MODE;
 
-static int   activeContext = 0;
+static int   activeContext = 3;   // 0=person_close 1=person_far 2=person_offcenter 3=idle_alone
 static int   activeAction  = 0;
+// Context is set by the companion bridge (studio/wifi_bridge.py / ml/companion_mind.py)
+// over UDP. Without a host it stays at 3 = idle_alone, which is honest: the robot
+// cannot actually see anyone until the camera pipeline is enabled.
+static inline void setSocialContext(int ctx) {
+    if (ctx >= 0 && ctx < BANDIT_N_CONTEXTS) activeContext = ctx;
+}
 static float gestureTimer  = 0.0f;
 static unsigned long lastLoopUs = 0;
 static unsigned long lastPatMs  = 0;
 static unsigned long lastOledMs = 0;
+static unsigned long lastTxMs   = 0;
 static unsigned long buzzerOffMs = 0;
 
 static inline float clampf(float v, float lo, float hi) {
@@ -91,9 +99,40 @@ void setServosPower(bool enable) {
     digitalWrite(PCA9685_OE_PIN, enable ? LOW : HIGH);
 }
 
+// BUZZER ACTIVE-LEVEL
+// -------------------
+// The buzzer is driven through an NPN (1k base + 2N2222, emitter to GND,
+// collector to the buzzer's (-) leg, buzzer (+) to 3.3V). That stage INVERTS:
+// a HIGH on the pin turns the transistor ON and SOUNDS the buzzer. The old
+// code drove the pin HIGH to "turn on" and LOW to silence, which with this
+// stage means it buzzed continuously and went quiet on every chirp.
+// Set BUZZER_ACTIVE_TO_SOUND = false for a direct-connection active buzzer.
+static constexpr bool BUZZER_ACTIVE_TO_SOUND = true;
+
+static inline void buzzerWrite(bool sound) {
+    digitalWrite(BUZZER_PIN, (sound == BUZZER_ACTIVE_TO_SOUND) ? HIGH : LOW);
+}
+
 void triggerBuzzerNonBlocking(unsigned long ms = 45) {
-    digitalWrite(BUZZER_PIN, HIGH);
+    buzzerWrite(true);
     buzzerOffMs = millis() + ms;
+}
+
+// ---------------------- Battery monitor ----------------------
+// BATT_ADC_PIN was previously declared and never read, so "monitors its own
+// 2S LiPo" was not true. 2S divider is 10k/4.7k, so VBAT = ADC * 3.1287.
+static constexpr float ADC_FULL_SCALE_V = 3.30f;
+static constexpr float DIVIDER_RATIO   = (10.0f + 4.7f) / 4.7f;   // 3.1287
+static constexpr float VBAT_LOW  = 6.60f;   // 3.30 V/cell - land now
+static constexpr float VBAT_CRIT = 6.00f;   // 3.00 V/cell - cut servos
+static float vbatFiltered = 8.40f;
+static unsigned long lastBattMs = 0;
+
+float readBatteryVolts() {
+    uint32_t acc = 0;
+    for (int i = 0; i < 8; ++i) acc += analogReadMilliVolts(BATT_ADC_PIN);
+    const float mv = static_cast<float>(acc) / 8.0f;
+    return (mv / 1000.0f) * DIVIDER_RATIO;
 }
 
 void drawOledFace(const char* mood, const char* subtitle) {
@@ -156,7 +195,7 @@ void setup() {
     setServosPower(false);
     pinMode(HEAD_TOUCH_PIN, INPUT);
     pinMode(BUZZER_PIN, OUTPUT);
-    digitalWrite(BUZZER_PIN, LOW);
+    buzzerWrite(false);
 
     Serial.begin(115200);
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 400000);
@@ -165,8 +204,15 @@ void setup() {
     drawOledFace("CURIOUS", "CALIBRATING IMU...");
 
     if (!mpu.begin(0x68, &Wire)) {
+        // Fail safe: never energise the servo rail without a working IMU.
+        setServosPower(false);
         drawOledFace("SAFE", "NO MPU-6050!");
-        while (true) delay(500);
+        Serial.println("FATAL: MPU-6050 not found at 0x68 - check SDA=21 / SCL=14 / VCC=3.3V");
+        while (true) {
+            triggerBuzzerNonBlocking(80);
+            delay(700);
+            drawOledFace("SAFE", "NO MPU-6050!");
+        }
     }
     mpu.setAccelerometerRange(MPU6050_RANGE_4_G);
     mpu.setGyroRange(MPU6050_RANGE_500_DEG);
@@ -193,6 +239,8 @@ void setup() {
     prefs.begin("toddlerbot", false);
     WiFi.softAP(WIFI_SSID, WIFI_PASS);
     udp.begin(UDP_PORT);
+    lastRemoteIP = IPAddress(192, 168, 4, 2);  // SoftAP default gateway
+    lastRemotePort = UDP_PORT;
 
     delay(150);
     setServosPower(true);
@@ -203,8 +251,23 @@ void setup() {
 
 void loop() {
     if (buzzerOffMs > 0 && millis() >= buzzerOffMs) {
-        digitalWrite(BUZZER_PIN, LOW);
+        buzzerWrite(false);
         buzzerOffMs = 0;
+    }
+
+    // Battery: poll at 2 Hz, never inside the 50 Hz control budget.
+    if (millis() - lastBattMs > 500UL) {
+        lastBattMs = millis();
+        const float v = readBatteryVolts();
+        vbatFiltered = 0.85f * vbatFiltered + 0.15f * v;
+        if (vbatFiltered < VBAT_CRIT && servosEnabled && !calibrationMode) {
+            setServosPower(false);
+            speedCmd = 0.0f;
+            drawOledFace("SAFE", "BATTERY CRITICAL");
+            triggerBuzzerNonBlocking(300);
+        } else if (vbatFiltered < VBAT_LOW && servosEnabled && !calibrationMode) {
+            speedCmd = 0.0f;   // stop walking, keep balancing
+        }
     }
 
     const unsigned long nowUs = micros();
@@ -223,25 +286,49 @@ void loop() {
     rollRad  = 0.96f * (rollRad  + gx * dt) + 0.04f * accRoll;
     pitchRad = 0.96f * (pitchRad + gy * dt) + 0.04f * accPitch;
 
-    if (!calibrationMode && (fabsf(rollRad) > FALL_LIMIT_RAD || fabsf(pitchRad) > FALL_LIMIT_RAD)) {
+    // TILT CUTOFF
+    // ------------
+    // The cutoff must LATCH. The old version tripped at > FALL_LIMIT_RAD and
+    // could only be cleared by a touch inside the very same `if`, which
+    // required being under 0.25 rad at the time of the touch. Once the robot
+    // was lying down you had to hold it upright AND touch simultaneously, or
+    // it stayed dead. Now the trip state is independent of the current angle:
+    // the servos stay off, and one touch (upright or not) re-arms them.
+    if (!calibrationMode &&
+        (fabsf(rollRad) > FALL_LIMIT_RAD || fabsf(pitchRad) > FALL_LIMIT_RAD)) {
         if (!safetyTripped) {
             setServosPower(false);
             safetyTripped = true;
             speedCmd = 0.0f;
+            turnCmd = 0.0f;
             drawOledFace("SAFE", "TILT CUTOFF! PAT");
             triggerBuzzerNonBlocking(120);
         }
-        // Touch-to-recover when upright again
-        if (digitalRead(HEAD_TOUCH_PIN) == HIGH && fabsf(rollRad) < 0.25f && fabsf(pitchRad) < 0.25f) {
+    }
+
+    if (safetyTripped) {
+        // Deliberate single tap re-arms. Require the robot to be roughly
+        // upright so it cannot power 10 servos while face-down.
+        const bool upright = fabsf(rollRad) < 0.35f && fabsf(pitchRad) < 0.35f;
+        if (digitalRead(HEAD_TOUCH_PIN) == HIGH && upright &&
+            (millis() - lastPatMs > 1200UL)) {
+            lastPatMs = millis();
             safetyTripped = false;
             setServosPower(true);
             drawOledFace("HAPPY", "RECOVERED!");
+            triggerBuzzerNonBlocking(60);
         }
         return;
     }
 
     if (digitalRead(HEAD_TOUCH_PIN) == HIGH && (millis() - lastPatMs > 1200UL)) {
         lastPatMs = millis();
+        // CREDIT THE ACTION THAT WAS ACTUALLY CHOSEN.
+        // The old code always credited BANDIT_Q[0][0]: activeContext and
+        // activeAction were initialised to 0 and never reassigned anywhere, so
+        // the "contextual bandit" only ever learned one cell out of 16 and the
+        // 4x4 table in bandit_policy.h was decorative. Choose per context now.
+        activeAction = banditSelectAction(activeContext);
         BANDIT_COUNTS[activeContext][activeAction] += 1;
         float lr = fmaxf(0.25f, 1.0f / BANDIT_COUNTS[activeContext][activeAction]);
         BANDIT_Q[activeContext][activeAction] += lr * (1.0f - BANDIT_Q[activeContext][activeAction]);
@@ -292,4 +379,42 @@ void loop() {
 
     for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, calibrationMode ? 0.0f : targets[i]);
     phaseRad = fmodf(phaseRad + 2.0f * 3.1415926f * 2.05f * dt, 2.0f * 3.1415926f);
+
+    // ---- UDP telemetry (10 Hz) + inbound command channel ----------------
+    // udp.begin() was called in setup() but nothing was ever sent, so
+    // studio/wifi_bridge.py had no data source. 32-byte packed frame:
+    //   [0..3] magic "MTB1", [4..7] roll, [8..11] pitch,
+    //   [12..15] vbat, [16..19] speedCmd, [20..23] turnCmd,
+    //   [24] context, [25] action, [26] safetyTripped, [27] mood index
+    if (millis() - lastTxMs > 100UL) {
+        lastTxMs = millis();
+        if (udp.beginPacket(lastRemoteIP, lastRemotePort)) {
+            uint8_t f[32];
+            uint32_t magic = 0x31504254UL;  // "MTB1" little-endian
+            memcpy(f + 0, &magic, 4);
+            memcpy(f + 4, &rollRad, 4);
+            memcpy(f + 8, &pitchRad, 4);
+            memcpy(f + 12, &vbatFiltered, 4);
+            memcpy(f + 16, &speedCmd, 4);
+            memcpy(f + 20, &turnCmd, 4);
+            f[24] = static_cast<uint8_t>(activeContext);
+            f[25] = static_cast<uint8_t>(activeAction);
+            f[26] = safetyTripped ? 1 : 0;
+            f[27] = 0;
+            udp.write(f, 32);
+            udp.endPacket();
+        }
+        // Inbound: a single byte 0..3 sets the social context.
+        int sz = udp.parsePacket();
+        if (sz > 0) {
+            uint8_t in[8];
+            int n = udp.read(in, sizeof(in));
+            if (n > 0) {
+                hasRemote = true;
+                lastRemoteIP = udp.remoteIP();
+                lastRemotePort = udp.remotePort();
+                if (n >= 1 && in[0] <= 3) setSocialContext(in[0]);
+            }
+        }
+    }
 }

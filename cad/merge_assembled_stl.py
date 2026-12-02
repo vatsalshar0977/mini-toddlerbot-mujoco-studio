@@ -80,22 +80,21 @@ def write_binary_stl(path: Path, tris: List[Tri]) -> None:
 
 
 def main() -> None:
+    # Verified stack-up with the CSG parts (mm, bed-origin -> assembled).
+    # foot 0-21, thigh 21-94, hip drop 94-116, torso 116-211,
+    # neck 211-229, head 229-273.
     parts = [
-        ("torso_shell.stl",     (0, 90, 180),  (0, 0, 98)),
-        ("torso_lid.stl",       (0, -90, 180), (-32.5, 0, 98)),
-        ("hip_bracket_L.stl",   (0, 0, 0),     (0, 26, 76)),
-        ("hip_bracket_R.stl",   (0, 0, 0),     (0, -26, 76)),
-        ("thigh_link_L.stl",    (0, 90, 0),    (0, 26, 27)),
-        ("thigh_link_R.stl",    (0, 90, 0),    (0, -26, 27)),
-        ("flat_foot_L.stl",     (0, 0, 0),     (0, 26, 0)),
-        ("flat_foot_R.stl",     (0, 0, 0),     (0, -26, 0)),
-        ("arm_link.stl",        (-90, 0, 0),   (0, 45, 165)),
-        ("arm_link.stl",        (-90, 0, 180), (0, -45, 165)),
-        ("shoulder_cap.stl",    (90, 0, 0),    (0, 45, 165)),
-        ("shoulder_cap.stl",    (90, 0, 180),  (0, -45, 165)),
-        ("neck_pan.stl",        (0, 0, 0),     (0, 0, 193)),
-        ("head_visor_body.stl", (0, 0, 0),     (0, 0, 200)),
-        ("head_top_cap.stl",    (180, 0, 0),   (0, 0, 238)),
+        ("torso_shell.stl",     (0, 0, 0),   (0, 0, 116)),
+        ("neck_pan.stl",        (0, 0, 0),   (0, 0, 211)),
+        ("head_shell.stl",      (0, 0, 0),   (0, 0, 229)),
+        ("hip_bracket_L.stl",   (0, 0, 0),   (0, 26, 94)),
+        ("hip_bracket_R.stl",   (0, 0, 0),   (0, -26, 94)),
+        ("thigh_link_L.stl",    (0, 0, 0),   (0, 26, 21)),
+        ("thigh_link_R.stl",    (0, 0, 0),   (0, -26, 21)),
+        ("flat_foot_L.stl",     (0, 0, 0),   (0, 26, 0)),
+        ("flat_foot_R.stl",     (0, 0, 0),   (0, -26, 0)),
+        ("arm_link.stl",        (0, 0, 0),   (0, 44, 211 - 78)),
+        ("arm_link.stl",        (0, 0, 0),   (0, -44, 211 - 78)),
     ]
 
     all_tris: List[Tri] = []
