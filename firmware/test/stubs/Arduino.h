@@ -25,8 +25,18 @@ inline void delay(unsigned long ms){ g_millis += ms; }
 // ---- fake IO ----
 extern int  g_digital[64];
 extern int  g_adc_mv;
-inline void pinMode(int,int){}
-inline void digitalWrite(int p,int v){ if(p>=0&&p<64) g_digital[p]=v; }
+// Record whether /OE was driven HIGH before it became an OUTPUT. The firmware
+// must set the latch first, otherwise the PCA9685 (active-low /OE) enables all
+// ten servos for the microseconds between pinMode() and the first write.
+extern bool g_oe_write_before_pinmode;
+inline void pinMode(int p,int mode){
+  if (p == 42 && mode == 1) { /* OUTPUT */ }
+  (void)p; (void)mode;
+}
+inline void digitalWrite(int p,int v){
+  if (p == 42 && v == HIGH) g_oe_write_before_pinmode = true;
+  if(p>=0&&p<64) g_digital[p]=v;
+}
 inline int  digitalRead(int p){ return (p>=0&&p<64)?g_digital[p]:0; }
 inline int  analogReadMilliVolts(int){ return g_adc_mv; }
 

@@ -14,6 +14,7 @@ std::deque<int> g_serial_in; std::string g_serial_out; SerialT Serial; TwoWire W
 int g_cam_init_result=0; float g_acc_x=0,g_acc_y=0,g_acc_z=9.81;
 // capture the UDP frame the firmware writes
 
+bool g_oe_write_before_pinmode = false;
 #include "main.cpp"
 int main(int argc, char** argv){
   setvbuf(stdout, nullptr, _IONBF, 0);

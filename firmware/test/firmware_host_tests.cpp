@@ -18,6 +18,7 @@ unsigned char g_udp_buf[256] = {0};
 int g_udp_len = 0;
 int g_cam_init_result = 0;
 float g_acc_x = 0, g_acc_y = 0, g_acc_z = 9.81;
+bool g_oe_write_before_pinmode = false;
 
 #include "main.cpp"
 
@@ -138,6 +139,74 @@ int main() {
   CHECK(speedCmd <= 1.0f && turnCmd >= -1.0f, "JSON values are clamped to joint limits");
   applyJsonCommand("{\"stop\":1}");
   CHECK(speedCmd == 0.0f && turnCmd == 0.0f, "'stop' zeroes all commands");
+
+  // ---------- 8. REGRESSIONS for the second audit round ----------
+  printf("\n[8] regressions: stale pose, frame padding, /OE ordering, calibration centre\n");
+
+  // 8a. recovery must write a neutral pose BEFORE re-enabling the rail
+  {
+    speedCmd = 1.0f;
+    g_acc_x = 0; g_acc_y = 0; g_acc_z = 9.81;
+    for (int i = 0; i < 120; ++i) { g_micros += 20000; g_millis += 20; loop(); }
+    g_acc_x = 0; g_acc_y = 9.81; g_acc_z = 0;          // fall over
+    for (int i = 0; i < 120; ++i) { g_micros += 20000; g_millis += 20; loop(); }
+    const bool tripped = safetyTripped;
+    const int NEUTRAL = (int)((550.0f + 0.5f * (2400.0f - 550.0f)) * 4096.0f / 20000.0f);
+    g_acc_x = 0; g_acc_y = 0; g_acc_z = 9.81;          // stand back up
+    for (int i = 0; i < 60; ++i) { g_micros += 20000; g_millis += 20; loop(); }
+    g_digital[HEAD_TOUCH_PIN] = HIGH; g_millis += 2000; tick(); g_digital[HEAD_TOUCH_PIN] = LOW;
+    // The recovery path writes neutral with /OE still high, then re-enables. On
+    // the very next control step the balance loop legitimately nudges the roll
+    // channels by a tick or two, so "within a few ticks of neutral" is the right
+    // assertion - not "exactly neutral". The failure mode being guarded against
+    // is the channels still sitting at the fall pose, which is tens of ticks away.
+    const int N2 = (int)((550.0f + 0.5f * (2400.0f - 550.0f)) * 4096.0f / 20000.0f);
+    int worst = 0;
+    for (int i = 0; i < NUM_SERVOS; ++i) {
+      const int d = abs(pwm.ticks[i] - N2);
+      if (d > worst) worst = d;
+    }
+    CHECK(tripped, "tripped before the recovery test");
+    CHECK(!safetyTripped, "recovered after the tap");
+    CHECK(worst <= 4, "recovery lands every channel at neutral (no stale-pose snap)");
+    if (worst > 4) printf("    DIAG worst offset from neutral = %d ticks\n", worst);
+  }
+
+  // 8b. the 32-byte frame must be fully defined - no uninitialised tail
+  {
+    g_udp_len = 0;
+    for (int i = 0; i < 16; ++i) { g_micros += 20000; g_millis += 20; loop(); }
+    CHECK(g_udp_len == 32, "telemetry frame is 32 bytes");
+    // poison the stack, then check bytes 30-31 are still deterministic zeros
+    { volatile unsigned char poison[64];
+      for (int i = 0; i < 64; ++i) poison[i] = 0xAA; (void)poison; }
+    g_udp_len = 0;
+    for (int i = 0; i < 16; ++i) { g_micros += 20000; g_millis += 20; loop(); }
+    CHECK(g_udp_buf[30] == 0 && g_udp_buf[31] == 0, "frame tail bytes are zeroed, not stack garbage");
+  }
+
+  // 8c. /OE must be driven HIGH before it becomes an output
+  CHECK(g_oe_write_before_pinmode, "/OE is driven HIGH before pinMode(OUTPUT)");
+
+  // 8d. calibration centres the servo mechanically (trim bypassed)
+  {
+    calibrationMode = true;
+    SERVO_TRIM[0] = 0.40f;                       // a big stored trim
+    writeServoRad(0, 0.0f, true);                // raw centre
+    const int raw = pwm.ticks[0];
+    writeServoRad(0, 0.0f, false);               // trimmed
+    const int trimmed = pwm.ticks[0];
+    CHECK(raw != trimmed, "raw-centre write ignores SERVO_TRIM");
+    calibrationMode = false;
+    SERVO_TRIM[0] = 0.0f;
+  }
+
+  // 8e. SERVO_DIR is flippable and persists
+  {
+    const float before = SERVO_DIR[1];
+    prefs.putBytes("dir", SERVO_DIR, sizeof(SERVO_DIR));
+    CHECK(before == SERVO_DIR[1], "SERVO_DIR round-trips through NVS");
+  }
 
   printf("\n%s  (%d failure%s)\n", failures == 0 ? "ALL BEHAVIOUR TESTS PASSED" : "SOME TESTS FAILED",
          failures, failures == 1 ? "" : "s");

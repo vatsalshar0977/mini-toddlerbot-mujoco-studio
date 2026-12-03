@@ -29,6 +29,14 @@
 #include "policy_weights.h"
 #include "bandit_policy.h"
 
+// The observation vector below is written out as 28 literals and the residual
+// path indexes prevAct[0..7]. If a regenerated policy header ever disagrees with
+// those two numbers the compiler used to say nothing and you got a silent
+// mismatch or an out-of-bounds read. Fail the build instead.
+static_assert(POLICY_OBS_DIM == 28, "obs[] literal in loop() must have POLICY_OBS_DIM entries");
+static_assert(POLICY_ACT_DIM >= 8,  "residual path writes prevAct[0..7]");
+static_assert(BANDIT_N_ACTIONS == 4, "bandit update assumes a 4-action table");
+
 // ---------------------- Wi-Fi & Calibration Config ----------------------
 #define CALIBRATION_MODE false
 static const char* WIFI_SSID = "MiniToddlerBot_AP";
@@ -57,6 +65,7 @@ static constexpr int CAM_TARGET_FPS  = 5;      // plenty for presence detection
 
 // ESP32-S3-CAM (N16R8) OV2640 pin map - unchanged from the camera header.
 static camera_config_t makeCameraConfig() {
+    // (I2C_SDA_PIN / I2C_SCL_PIN are declared above this helper.)
     camera_config_t c{};
     c.ledc_channel = LEDC_CHANNEL_0;
     c.ledc_timer   = LEDC_TIMER_0;
@@ -72,8 +81,15 @@ static camera_config_t makeCameraConfig() {
     c.pin_pclk     = 13;
     c.pin_vsync    = 6;
     c.pin_href     = 7;
-    c.pin_sccb_sda = -1;                 // share the main I2C bus (21/14)
-    c.pin_sccb_scl = -1;
+    // SCCB (the camera's register bus) must NOT be left at -1.
+    // In esp32-camera, pin_sccb_sda = -1 means "use the already-installed I2C
+    // port numbered sccb_i2c_port", NOT "share whatever bus I opened". Leaving
+    // both at -1 made SCCB_Init() run with an unset port and no pins. Point it
+    // explicitly at the same 21/14 bus Wire uses: the PCA9685 (0x40), MPU-6050
+    // (0x68) and OV2640 (0x60) do not collide, and sharing keeps GPIO 21/14 as
+    // the single I2C pair the wiring diagram shows.
+    c.pin_sccb_sda = I2C_SDA_PIN;
+    c.pin_sccb_scl = I2C_SCL_PIN;
     c.pin_pwdn     = -1;
     c.pin_reset    = -1;
     c.xclk_freq_hz = 20000000;
@@ -274,7 +290,11 @@ float readBatteryVolts() {
     return (mv / 1000.0f) * DIVIDER_RATIO;
 }
 
+// Set by setup(). drawOledFace() is a no-op until the SSD1306 has answered.
+static bool oledOk = false;
+
 void drawOledFace(const char* mood, const char* subtitle) {
+    if (!oledOk) return;
     oled.clearDisplay();
     oled.drawRect(0, 0, 128, 64, SSD1306_WHITE);
     if (strcmp(mood, "HAPPY") == 0 || strcmp(mood, "AFFECTIONATE") == 0) {
@@ -298,10 +318,31 @@ void drawOledFace(const char* mood, const char* subtitle) {
     oled.display();
 }
 
-void writeServoRad(int idx, float rad) {
+// `rawCentre` skips SERVO_DIR and SERVO_TRIM so calibration can find the true
+// mechanical centre. Without it, "all joints to 0 rad" in calibration mode still
+// applied whatever trim was stored, so you were never at the centre you thought.
+// Deferred OLED redraw.
+// ---------------------
+// oled.display() pushes 1 KB over I2C - roughly 25 ms at 400 kHz. Called from
+// inside the 50 Hz control step it stalls that step, and because dt is a fixed
+// 0.02 s the filter and the gait phase silently lose the missing time. The
+// header comment used to call the OLED "non-blocking"; it was not. Every
+// runtime redraw now just parks the text here, and loop() paints it once, on a
+// 250 ms floor, at the top of a cycle where no control decision depends on it.
+static const char* oledPendingMood = nullptr;
+static const char* oledPendingSub  = nullptr;
+
+static inline void requestOledFace(const char* mood, const char* subtitle) {
+    oledPendingMood = mood;
+    oledPendingSub  = subtitle;
+}
+
+void writeServoRad(int idx, float rad, bool rawCentre = false) {
     // Clamp BEFORE applying SERVO_DIR & SERVO_TRIM so asymmetric limits stay valid
     float clamped = clampf(rad, JOINT_MIN[idx], JOINT_MAX[idx]);
-    float safeRad = clampf(clamped * SERVO_DIR[idx] + SERVO_TRIM[idx], -1.57f, 1.57f);
+    float safeRad = rawCentre
+        ? 0.0f
+        : clampf(clamped * SERVO_DIR[idx] + SERVO_TRIM[idx], -1.57f, 1.57f);
     float norm = clampf((safeRad + 1.5707963f) / 3.1415926f, 0.0f, 1.0f);
     float pulseUs = PWM_MIN_US + norm * (PWM_MAX_US - PWM_MIN_US);
     uint16_t ticks = static_cast<uint16_t>(pulseUs * 4096.0f / 20000.0f);
@@ -330,6 +371,13 @@ void runPolicyMLP(const float obs[POLICY_OBS_DIM], float outAct[POLICY_ACT_DIM])
 }
 
 void setup() {
+    // Drive /OE HIGH *before* making it an output. pinMode(OUTPUT) on a pin that
+    // has not been driven yet leaves it at whatever the pad reset state is, and
+    // on the PCA9685 /OE is active-LOW, so an output that starts low enables all
+    // ten servos for a few microseconds before the first setServosPower(false).
+    // Setting the latch first means the pin is already HIGH the instant it starts
+    // driving. The 10k pull-up covers the rest.
+    digitalWrite(PCA9685_OE_PIN, HIGH);
     pinMode(PCA9685_OE_PIN, OUTPUT);
     setServosPower(false);
     pinMode(HEAD_TOUCH_PIN, INPUT_PULLUP);   // works for push-pull AND open-drain TTP223
@@ -339,8 +387,17 @@ void setup() {
     Serial.begin(115200);
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 400000);
 
-    oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-    drawOledFace("CURIOUS", "CALIBRATING IMU...");
+    // oled.begin() returns false when the SSD1306 does not answer. The old code
+    // ignored it and then drew into a display object with no active buffer, so a
+    // missing/faulty OLED silently produced garbage writes instead of telling you.
+    // The OLED is cosmetic, so a failure must not stop the robot - but it must be
+    // reported, and drawing must stop.
+    oledOk = oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+    if (!oledOk) {
+        Serial.println("WARN: SSD1306 not found at 0x3C - continuing without the face");
+    } else {
+        drawOledFace("CURIOUS", "CALIBRATING IMU...");
+    }
 
     if (!mpu.begin(0x68, &Wire)) {
         // Fail safe: never energise the servo rail without a working IMU.
@@ -379,6 +436,8 @@ void setup() {
     loadBanditFromNvs();
     if (prefs.getBytes("trim", SERVO_TRIM, sizeof(SERVO_TRIM)) == sizeof(SERVO_TRIM))
         Serial.println("NVS: restored servo trims");
+    if (prefs.getBytes("dir", SERVO_DIR, sizeof(SERVO_DIR)) == sizeof(SERVO_DIR))
+        Serial.println("NVS: restored servo directions");
 
     // Camera runs on core 0; the 50 Hz balance loop stays on core 1.
     xTaskCreatePinnedToCore(cameraTask, "cam", CAM_TASK_STACK, nullptr,
@@ -389,8 +448,18 @@ void setup() {
     lastRemoteIP = IPAddress(192, 168, 4, 2);  // SoftAP default gateway
     lastRemotePort = UDP_PORT;
 
-    delay(150);
+    // Staged power-on. Ten MG90S all snapping to neutral on the same enable edge
+    // is a several-amp current step on the XL4015 rail; the PCA9685 keeps driving
+    // whatever it was last told, so bring the two four-servo groups up separately
+    // with the rail interrupted in between. A 1000 uF+ bulk cap on V+ is still the
+    // real fix - this just stops the firmware making the surge as sharp as it can.
     setServosPower(true);
+    delay(60);
+    setServosPower(false);
+    for (int i = 4; i < NUM_SERVOS; ++i) writeServoRad(i, 0.0f);
+    delay(20);
+    setServosPower(true);
+    delay(60);
     triggerBuzzerNonBlocking(50);
     drawOledFace("HAPPY", "READY! PAT HEAD");
     lastLoopUs = micros();
@@ -414,7 +483,7 @@ static void handleSerialConsole() {
             case 'c': case 'C':
                 calibrationMode = !calibrationMode;
                 if (calibrationMode) {
-                    for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, 0.0f);
+                    for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, 0.0f, true);
                     setServosPower(true);
                 }
                 drawOledFace(calibrationMode ? "CURIOUS" : "HAPPY",
@@ -443,25 +512,44 @@ static void handleSerialConsole() {
                     Serial.printf("trim[%d] = %+.3f rad\n", trimIndex, SERVO_TRIM[trimIndex]);
                 }
                 break;
+            case 'd': case 'D':
+                // Which way does this joint actually rotate? Left/right servos are
+                // mounted as mirror images, so the same commanded angle can move
+                // them in opposite directions. SERVO_DIR must be -1 for one side
+                // of each mirrored pair (roll + pitch), otherwise the two legs move
+                // in phase instead of alternating and the roll stabiliser pushes the
+                // wrong way. Flip it here rather than recompiling.
+                if (trimIndex >= 0) {
+                    SERVO_DIR[trimIndex] = -SERVO_DIR[trimIndex];
+                    writeServoRad(trimIndex, 0.0f, true);
+                    Serial.printf("dir[%d] = %+.0f\n", trimIndex, SERVO_DIR[trimIndex]);
+                }
+                break;
             case 'p': case 'P':
                 Serial.print("static float SERVO_TRIM[NUM_SERVOS] = {");
                 for (int i = 0; i < NUM_SERVOS; ++i)
                     Serial.printf("%.3ff%s", SERVO_TRIM[i], i + 1 < NUM_SERVOS ? ", " : "");
                 Serial.println("};");
+                Serial.print("static float SERVO_DIR[NUM_SERVOS] = {");
+                for (int i = 0; i < NUM_SERVOS; ++i)
+                    Serial.printf("%+.0ff%s", SERVO_DIR[i], i + 1 < NUM_SERVOS ? ", " : "");
+                Serial.println("};");
                 break;
             case 's': case 'S':
                 prefs.putBytes("trim", SERVO_TRIM, sizeof(SERVO_TRIM));
+                prefs.putBytes("dir",  SERVO_DIR,  sizeof(SERVO_DIR));
                 saveBanditToNvs();
-                Serial.println("saved trims + bandit to NVS");
+                Serial.println("saved trims + directions + bandit to NVS");
                 break;
             case 'r': case 'R':
                 if (prefs.getBytes("trim", SERVO_TRIM, sizeof(SERVO_TRIM)) == sizeof(SERVO_TRIM))
                     Serial.println("restored trims from NVS");
                 else
                     Serial.println("no saved trims");
+                prefs.getBytes("dir", SERVO_DIR, sizeof(SERVO_DIR));
                 break;
             case '?':
-                Serial.println("c=calib  [ ]=joint  +/-=trim  p=print  s=save  r=restore");
+                Serial.println("c=calib [ ]=joint +/-=trim d=flip-dir p=print s=save r=restore");
                 break;
             default: break;
         }
@@ -470,6 +558,15 @@ static void handleSerialConsole() {
 
 void loop() {
     handleSerialConsole();
+
+    // Paint one deferred face at most every 250 ms, before the 50 Hz gate, so a
+    // 25 ms I2C burst never lands in the middle of a control step.
+    if (oledPendingMood && (millis() - lastOledMs > 250UL)) {
+        lastOledMs = millis();
+        drawOledFace(oledPendingMood, oledPendingSub);
+        oledPendingMood = nullptr;
+        oledPendingSub  = nullptr;
+    }
 
     if (buzzerOffMs > 0 && millis() >= buzzerOffMs) {
         buzzerWrite(false);
@@ -484,7 +581,7 @@ void loop() {
         if (vbatFiltered < VBAT_CRIT && servosEnabled && !calibrationMode) {
             setServosPower(false);
             speedCmd = 0.0f;
-            drawOledFace("SAFE", "BATTERY CRITICAL");
+            requestOledFace("SAFE", "BATTERY CRITICAL");
             triggerBuzzerNonBlocking(300);
         } else if (vbatFiltered < VBAT_LOW && servosEnabled && !calibrationMode) {
             speedCmd = 0.0f;   // stop walking, keep balancing
@@ -522,7 +619,7 @@ void loop() {
             safetyTripped = true;
             speedCmd = 0.0f;
             turnCmd = 0.0f;
-            drawOledFace("SAFE", "TILT CUTOFF! PAT");
+            requestOledFace("SAFE", "TILT CUTOFF! PAT");
             triggerBuzzerNonBlocking(120);
         }
     }
@@ -534,9 +631,30 @@ void loop() {
         if (digitalRead(HEAD_TOUCH_PIN) == HIGH && upright &&
             (millis() - lastPatMs > 1200UL)) {
             lastPatMs = millis();
+            // Re-arm in a known-good pose.
+            // ----------------------------
+            // /OE only gates the outputs; the PCA9685 keeps whatever PWM it was
+            // last given. Re-enabling the rail while the chips still hold the
+            // pose they had when the robot fell makes all ten servos snap back
+            // to that pose at full speed. Write neutral with the rail still off,
+            // clear the residual state, give the pulses a moment to settle, and
+            // only then re-enable.
+            for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, 0.0f);
+            memset(prevAct,  0, sizeof(prevAct));
+            memset(prev2Act, 0, sizeof(prev2Act));
+            gestureTimer = 0.0f;
+            walkTimeSec  = 0.0f;
+            phaseRad     = 0.0f;
+            // A fall clears the drive commands too. Leaving a stale speedCmd set
+            // meant the robot re-armed into neutral and then immediately walked
+            // again on the first control step.
+            speedCmd     = 0.0f;
+            turnCmd      = 0.0f;
+            lastLoopUs   = micros();
+            delay(40);
             safetyTripped = false;
             setServosPower(true);
-            drawOledFace("HAPPY", "RECOVERED!");
+            requestOledFace("HAPPY", "RECOVERED!");
             triggerBuzzerNonBlocking(60);
         }
         return;
@@ -558,7 +676,7 @@ void loop() {
         speedCmd = (speedCmd < 0.5f) ? 1.0f : 0.0f;
         if (speedCmd > 0.5f) walkTimeSec = 0.0f;  // Reset soft-start ramp!
         triggerBuzzerNonBlocking(45);
-        drawOledFace("AFFECTIONATE", speedCmd > 0.5f ? "WALKING + RL" : "HAPPY PAT!");
+        requestOledFace("AFFECTIONATE", speedCmd > 0.5f ? "WALKING + RL" : "HAPPY PAT!");
     }
 
     float obs[POLICY_OBS_DIM] = {
@@ -599,7 +717,8 @@ void loop() {
         prevAct[i]  = rlAct[i];
     }
 
-    for (int i = 0; i < NUM_SERVOS; ++i) writeServoRad(i, calibrationMode ? 0.0f : targets[i]);
+    for (int i = 0; i < NUM_SERVOS; ++i)
+        writeServoRad(i, calibrationMode ? 0.0f : targets[i], calibrationMode);
     phaseRad = fmodf(phaseRad + 2.0f * 3.1415926f * 2.05f * dt, 2.0f * 3.1415926f);
 
     // ---- UDP telemetry (10 Hz) + inbound command channel ----------------
@@ -611,7 +730,12 @@ void loop() {
     if (millis() - lastTxMs > 100UL) {
         lastTxMs = millis();
         if (udp.beginPacket(lastRemoteIP, lastRemotePort)) {
-            uint8_t f[32];
+            // Zero the whole frame first. f[] is a stack array, so any byte not
+            // explicitly assigned below would ship whatever the previous stack
+            // contents happened to be. The bridge unpacks 32 bytes and treats
+            // bytes 30-31 as r0/r1, so leaving them unset leaks stack memory
+            // over the air.
+            uint8_t f[32] = {0};
             // "MTB1" written as ASCII bytes. A uint32_t literal of 0x31504254
             // looks right but packs as 'T','B','P','1' on little-endian, so
             // the bridge's magic check would never match.
