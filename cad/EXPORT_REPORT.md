@@ -1,8 +1,20 @@
 # Mini-ToddlerBot - CAD Export Report
 
+> **⚠️ SUPERSEDED — DO NOT USE THESE DIMENSIONS.**
+>
+> This report describes `cad/stl/`, the **rebuilt CSG approximation**, not the
+> real parts. The real parts in `cad/stl_incoming/` measure
+> **310.5 × 74.5 × 126.0 mm**, not the **285 × 70 × 106 mm** below.
+>
+> The stack-up is also different: real feet are 27 mm (not 21), thighs 96.2 mm
+> (not 73), torso 96 mm (not 95), neck 24.5 mm (not 30), head 46.5 mm (not 44).
+>
+> See **`cad/REAL_PARTS.md`** for measured numbers and `cad/STL_AUDIT.md` for
+> the audit. This file is kept only because `cad/export_all.py` regenerates it.
+
 Generated 2026-12-02 17:30:34 by `cad/export_all.py`.
 
-Source of truth: **`cad/generate_stls_csg.py`**. Do not hand-edit the STLs.
+Source of truth **for `cad/stl/`**: `cad/generate_stls_csg.py`. Do not hand-edit the STLs.
 
 ## Pipeline
 
